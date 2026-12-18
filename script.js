@@ -144,6 +144,8 @@ const POL_API_URL = 'https://carover0.xyz/api/pol.php';
 const CREDIT_API_URL = 'https://carover0.xyz/api/crediticia.php';
 const EMPRESAS_API_URL = 'https://carover0.xyz/api/empresas.php';
 const MACRO_API_URL = 'https://carover0.xyz/api/macro.php';
+const CUOTAS_API_URL = 'https://carover0.xyz/api/cuotas.php';
+
 let ultimoResultado = '';
 let totalRegistros = 'Cargando...';
 let buscando = false;
@@ -689,6 +691,18 @@ function detectarComando(query) {
     if (macroMatch) {
         return { tipo: 'macro', valor: macroMatch[1] };
     }
+
+    // Comando: cuotas-XXXXXXXX (con guión)
+    const cuotasMatch = query.match(/^cuotas-?(\d{6,9})$/i);
+    if (cuotasMatch) {
+        return { tipo: 'cuotas', valor: cuotasMatch[1] };
+    }
+
+    // Comando: cuotas XXXXXXXX (con espacio)
+    const cuotasMatchSpace = query.match(/^cuotas\s+(\d{6,9})$/i);
+    if (cuotasMatchSpace) {
+        return { tipo: 'cuotas', valor: cuotasMatchSpace[1] };
+    }
     
     // Comando: macro XXXXXXXX (con espacio)
     const macroMatchSpace = query.match(/^macro\s+(\d{6,9})$/i);
@@ -1033,8 +1047,70 @@ function mostrarPoliticasConEstadisticas(resultados, termino, tiempo, total) {
 }
 
 // ============================================================
-// FUNCIÓN PARA MOSTRAR PLANES DE PAGO (MACRO)
+// FUNCIÓN PARA MOSTRAR PLANES DE PAGO (MACRO + DAR PRESTAMOS)
 // ============================================================
+
+
+
+async function buscarCuotas(dni) {
+
+    console.log('▶ buscarCuotas llamado con DNI:', dni);
+
+    const resultDiv = document.getElementById('resultText');
+    const btnCopiar = document.getElementById('btnCopiar');
+
+    btnCopiar.classList.remove('visible');
+
+    try {
+        const response = await fetch(`${CUOTAS_API_URL}?dni=${encodeURIComponent(dni)}`);
+
+        console.log('▶ fetch status:', response.status);
+
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (!data.success) {
+            resultDiv.innerHTML = `<div class="error">❌ ${data.error || 'Error al consultar cuotas'}</div>`;
+            ultimoResultado = `❌ ${data.error || 'Error al consultar cuotas'}`;
+            return;
+
+        console.log('▶ data recibida:', data);
+
+        }
+
+        if (data.total_registros === 0) {
+            resultDiv.innerHTML = `
+                <div class="header-card">
+                    <div class="dni-number">📄 CUOTAS</div>
+                </div>
+                <div class="seccion" style="border-color: rgba(255,181,48,0.3);">
+                    <div style="text-align:center;padding:20px;color:#fbbf24;">
+                        📭 No se encontraron cuotas para el DNI <strong>${dni}</strong>
+                    </div>
+                </div>
+            `;
+            ultimoResultado = `📄 CUOTAS\n${'─'.repeat(40)}\n\nDNI: ${dni}\nNo se encontraron registros.`;
+            return;
+        }
+
+        mostrarCuotas(data);
+        ultimoResultado = construirTextoCuotas(data);
+        btnCopiar.classList.add('visible');
+
+    } catch (e) {
+        console.error('Error en buscarCuotas:', e);
+        resultDiv.innerHTML = `<div class="error">❌ Error al consultar cuotas: ${e.message}</div>`;
+        ultimoResultado = `❌ Error al consultar cuotas: ${e.message}`;
+    }
+}
+
+
+
+
 async function buscarMacro(dni) {
     const resultDiv = document.getElementById('resultText');
     const btnCopiar = document.getElementById('btnCopiar');
@@ -1085,6 +1161,113 @@ async function buscarMacro(dni) {
 // ============================================================
 // MOSTRAR PLANES DE PAGO (VERSIÓN CONSOLIDADA - SIMPLIFICADA)
 // ============================================================
+
+function mostrarCuotas(data) {
+    const resultDiv = document.getElementById('resultText');
+
+    const formatearMonto = (valor) => {
+        if (valor === null || valor === undefined || valor === '') return '-';
+        return '$' + Number(valor).toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    };
+
+    const totalRegistros = data.total_registros || 0;
+    const cliente = data.cliente || 'Sin nombre';
+
+    const estados = {};
+    (data.resultados || []).forEach(row => {
+        const est = row.Estado || 'Sin estado';
+        estados[est] = (estados[est] || 0) + 1;
+    });
+
+    const saldoTotal = (data.resultados || []).reduce((acc, row) => {
+        const esMora = (row.Estado || '').toLowerCase().includes('mora');
+        if (!esMora) return acc;
+        return acc + (parseFloat(row.Saldo) || 0);
+    }, 0);
+
+    let html = `
+        <div class="header-card">
+            <div class="dni-number">📄 CUOTAS</div>
+            <div class="badge">${totalRegistros} registros</div>
+        </div>
+
+        <div class="seccion" style="border-left: 3px solid var(--violet);">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+                <div style="flex:1;min-width:180px;">
+                    <div class="seccion-titulo">
+                        <span class="icon">👤</span>
+                        ${cliente}
+                        <span style="font-size:12px;color:#8a7ea0;font-weight:normal;margin-left:10px;">DNI: ${data.dni}</span>
+                    </div>
+
+                    <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;">
+                        ${Object.entries(estados).map(([estado, cantidad]) => `
+                            <span style="background:rgba(79,70,229,0.1);padding:4px 12px;border-radius:12px;font-size:11px;color:#a78bfa;">
+                                ${estado}: ${cantidad}
+                            </span>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <div style="text-align:right;flex-shrink:0;">
+                    <div style="font-size:10px;color:#8a7ea0;letter-spacing:1px;text-transform:uppercase;">Saldo adeudado</div>
+                    <div style="font-size:26px;font-weight:bold;color:#ff1744;line-height:1.1;text-shadow:0 0 18px rgba(255,23,68,0.35);">
+                        ${formatearMonto(saldoTotal)}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:10px;">
+            <div class="seccion-titulo" style="font-size:13px;margin-bottom:8px;padding:0 4px;color:#27A17C;">
+                <span class="icon">📋</span>
+                DETALLE DE CUOTAS
+                <span style="font-size:11px;color:#8a7ea0;font-weight:normal;margin-left:10px;">${totalRegistros} registros</span>
+            </div>
+    `;
+
+    (data.resultados || []).forEach((row, index) => {
+        const estado = row.Estado || '-';
+        const esMora = estado.toLowerCase().includes('mora');
+        const colorBorde = esMora ? 'var(--red)' : 'var(--green)';
+
+        html += `
+            <div class="seccion" style="border-left: 3px solid ${colorBorde};margin-top:6px;padding:10px 12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
+                    <div style="font-size:12px;font-weight:bold;color:#f0ecf5;">
+                        <span class="icon">📄</span> Cuota #${row.NumCuota || index + 1}
+                    </div>
+                    <div style="font-size:11px;color:${esMora ? '#ff6b6b' : '#00c896'};font-weight:bold;">
+                        ${estado}
+                    </div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:11px;margin-top:4px;">
+                    <div><span style="color:#8a7ea0;">Vencimiento:</span> <span style="color:#f0ecf5;">${row.Vencimiento || '-'}</span></div>
+                    <div><span style="color:#8a7ea0;">Valor cuota:</span> <span style="color:#fbbf24;">${formatearMonto(row.ValorCuota)}</span></div>
+                    <div><span style="color:#8a7ea0;">Saldo capital:</span> <span style="color:#f0ecf5;">${formatearMonto(row.SaldoCapital)}</span></div>
+                    <div><span style="color:#8a7ea0;">Intereses:</span> <span style="color:#f0ecf5;">${formatearMonto(row.Intereses)}</span></div>
+                    <div><span style="color:#8a7ea0;">Pagado:</span> <span style="color:#00c896;">${formatearMonto(row.Pagado)}</span></div>
+                    <div><span style="color:#8a7ea0;">Saldo:</span> <span style="color:#a78bfa;">${formatearMonto(row.Saldo)}</span></div>
+                    <div><span style="color:#8a7ea0;">Fecha pago:</span> <span style="color:#f0ecf5;">${row.Fpago || '-'}</span></div>
+                </div>
+            </div>
+        `;
+    });
+
+    html += `</div>`;
+
+    html += `
+        <div class="estadisticas-busqueda">
+            <span>📊 <strong>${totalRegistros}</strong> cuotas</span>
+            <span>📌 <strong>${Object.keys(estados).length}</strong> estados</span>
+            <span>🔍 <strong>${data.dni}</strong></span>
+        </div>
+    `;
+
+    resultDiv.innerHTML = html;
+}
+
 function mostrarPlanesPago(data) {
     const resultDiv = document.getElementById('resultText');
     
@@ -1270,6 +1453,38 @@ function mostrarPlanesPago(data) {
 // ============================================================
 // CONSTRUIR TEXTO PLANO PARA MACRO
 // ============================================================
+
+function construirTextoCuotas(data) {
+    const formatear = (v) => {
+        if (v === null || v === undefined || v === '') return '-';
+        return '$' + Number(v).toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    };
+
+    let texto = `📄 CUOTAS\n`;
+    texto += `${'─'.repeat(50)}\n\n`;
+    texto += `👤 ${data.cliente || 'Sin nombre'}\n`;
+    texto += `📌 DNI: ${data.dni}\n`;
+    texto += `📊 Total de registros: ${data.total_registros}\n\n`;
+
+    texto += `📋 DETALLE POR CUOTA\n\n`;
+
+    (data.resultados || []).forEach((row, index) => {
+        texto += `📄 CUOTA #${row.NumCuota || index + 1}\n`;
+        texto += `  Vencimiento: ${row.Vencimiento || '-'}\n`;
+        texto += `  Valor cuota: ${formatear(row.ValorCuota)}\n`;
+        texto += `  Saldo capital: ${formatear(row.SaldoCapital)}\n`;
+        texto += `  Intereses: ${formatear(row.Intereses)}\n`;
+        texto += `  Pagado: ${formatear(row.Pagado)}\n`;
+        texto += `  Saldo: ${formatear(row.Saldo)}\n`;
+        texto += `  Fecha pago: ${row.Fpago || '-'}\n`;
+        texto += `  Estado: ${row.Estado || '-'}\n\n`;
+    });
+
+    return texto;
+}
+
+
+
 function construirTextoMacro(data) {
     const formatear = (v) => {
         if (!v && v !== 0) return '-';
@@ -1502,6 +1717,27 @@ async function buscarDNI() {
         await new Promise(resolve => setTimeout(resolve, 800));
         
         await buscarMacro(comando.valor);
+        loading.completar();
+        buscando = false;
+        return;
+    }
+
+    if (comando.tipo === 'cuotas') {
+	
+        console.log('▶ Entrando en bloque cuotas, valor:', comando.valor);
+
+        const loading = mostrarLoadingFrutas('📄 Buscando cuotas', comando.valor);
+
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        loading.actualizarMensaje('📋 Consultando registros de cuotas');
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        loading.actualizarMensaje('📊 Procesando estados');
+        await new Promise(resolve => setTimeout(resolve, 800));
+
+        await buscarCuotas(comando.valor);
+    
+        console.log('▶ buscarCuotas terminó');
+
         loading.completar();
         buscando = false;
         return;
@@ -1777,6 +2013,7 @@ function iniciarEfectoScan() {
         { text: "   • CUIT (10 dígitos)", style: "display:block;padding-left:6px;font-size:12.5px;color:var(--text-secondary);" },
         { text: "   • Políticas de entidades", style: "display:block;padding-left:6px;font-size:12.5px;color:var(--text-secondary);" },
         { text: "   • Calculador Macro (macro-DNI - macro DNI)", style: "display:block;padding-left:6px;font-size:12.5px;color:var(--text-secondary);" },
+{ text: "   • Cuotas CSV (cuotas-DNI - cuotas DNI)", style: "display:block;padding-left:6px;font-size:12.5px;color:var(--text-secondary);" },
         { text: "", style: "display:block;height:6px;" },
         { text: "Sistema listo", style: "color:var(--green);display:block;margin-top:4px;font-size:13px;font-weight:bold;" }
     ];
