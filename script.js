@@ -1173,15 +1173,7 @@ function mostrarCuotas(data) {
     const totalRegistros = data.total_registros || 0;
     const cliente = data.cliente || 'Sin nombre';
 
-    const estados = {};
-    (data.resultados || []).forEach(row => {
-        const est = row.Estado || 'Sin estado';
-        estados[est] = (estados[est] || 0) + 1;
-    });
-
     const saldoTotal = (data.resultados || []).reduce((acc, row) => {
-        const esMora = (row.Estado || '').toLowerCase().includes('mora');
-        if (!esMora) return acc;
         return acc + (parseFloat(row.Saldo) || 0);
     }, 0);
 
@@ -1198,14 +1190,6 @@ function mostrarCuotas(data) {
                         <span class="icon">👤</span>
                         ${cliente}
                         <span style="font-size:12px;color:#8a7ea0;font-weight:normal;margin-left:10px;">DNI: ${data.dni}</span>
-                    </div>
-
-                    <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;">
-                        ${Object.entries(estados).map(([estado, cantidad]) => `
-                            <span style="background:rgba(79,70,229,0.1);padding:4px 12px;border-radius:12px;font-size:11px;color:#a78bfa;">
-                                ${estado}: ${cantidad}
-                            </span>
-                        `).join('')}
                     </div>
                 </div>
 
@@ -1231,14 +1215,24 @@ function mostrarCuotas(data) {
         const esMora = estado.toLowerCase().includes('mora');
         const colorBorde = esMora ? 'var(--red)' : 'var(--green)';
 
+        // Si está pagada => mora 0. Solo calcular si está en mora.
+        let diasMora = 0;
+        if (esMora) {
+            diasMora = parseFloat(row.Mora) || 0;
+        }
+
+        const iconoMora = esMora ? (diasMora >= 90 ? '☠️' : (diasMora > 0 ? '🚨' : '')) : '';
+        const diasMoraTexto = esMora && diasMora > 0 ? `${diasMora} días` : '';
+
         html += `
             <div class="seccion" style="border-left: 3px solid ${colorBorde};margin-top:6px;padding:10px 12px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
                     <div style="font-size:12px;font-weight:bold;color:#f0ecf5;">
                         <span class="icon">📄</span> Cuota #${row.NumCuota || index + 1}
+                        ${iconoMora ? `<span style="margin-left:6px;font-size:16px;" title="${diasMoraTexto}">${iconoMora}</span>` : ''}
                     </div>
                     <div style="font-size:11px;color:${esMora ? '#ff6b6b' : '#00c896'};font-weight:bold;">
-                        ${estado}
+                        ${estado}${diasMoraTexto ? ` · ${diasMoraTexto}` : ''}
                     </div>
                 </div>
 
@@ -1250,6 +1244,7 @@ function mostrarCuotas(data) {
                     <div><span style="color:#8a7ea0;">Pagado:</span> <span style="color:#00c896;">${formatearMonto(row.Pagado)}</span></div>
                     <div><span style="color:#8a7ea0;">Saldo:</span> <span style="color:#a78bfa;">${formatearMonto(row.Saldo)}</span></div>
                     <div><span style="color:#8a7ea0;">Fecha pago:</span> <span style="color:#f0ecf5;">${row.Fpago || '-'}</span></div>
+                    ${diasMoraTexto ? `<div><span style="color:#8a7ea0;">Días mora:</span> <span style="color:${diasMora >= 90 ? '#ff1744' : '#fbbf24'};font-weight:bold;">${diasMoraTexto} ${iconoMora}</span></div>` : ''}
                 </div>
             </div>
         `;
@@ -1260,7 +1255,6 @@ function mostrarCuotas(data) {
     html += `
         <div class="estadisticas-busqueda">
             <span>📊 <strong>${totalRegistros}</strong> cuotas</span>
-            <span>📌 <strong>${Object.keys(estados).length}</strong> estados</span>
             <span>🔍 <strong>${data.dni}</strong></span>
         </div>
     `;
@@ -1268,191 +1262,11 @@ function mostrarCuotas(data) {
     resultDiv.innerHTML = html;
 }
 
-function mostrarPlanesPago(data) {
-    const resultDiv = document.getElementById('resultText');
-    
-    const formatearMonto = (valor) => {
-        if (!valor && valor !== 0) return '-';
-        return '$' + Number(valor).toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-    };
-    
-    const totalRegistros = data.total_registros || 0;
-    const totalMinimo = data.total_minimo_cancelatorio || 0;
-    const totalSaldo = data.total_saldo_exigible || 0;
-    
-    const planesKeys = ['3_CUOTAS', '6_CUOTAS', '9_CUOTAS', '12_CUOTAS', '18_CUOTAS', '24_CUOTAS'];
-    const planesPromedio = {};
-    
-    planesKeys.forEach(key => {
-        let valores = [];
-        data.resultados.forEach(row => {
-            const val = parseFloat(row[key] || 0);
-            if (val > 0) valores.push(val);
-        });
-        
-        if (valores.length > 0) {
-            const sum = valores.reduce((a, b) => a + b, 0);
-            planesPromedio[key] = sum / valores.length;
-        } else {
-            planesPromedio[key] = 0;
-        }
-    });
-    
-    let mejorPlan = null;
-    const planesOrdenados = ['3_CUOTAS', '6_CUOTAS', '9_CUOTAS', '12_CUOTAS', '18_CUOTAS', '24_CUOTAS'];
-    for (let key of planesOrdenados) {
-        if (planesPromedio[key] > 0) {
-            const cuotas = parseInt(key.replace('_CUOTAS', ''));
-            mejorPlan = { cuotas, monto: planesPromedio[key] };
-            break;
-        }
-    }
-    
-    let html = `
-        <div class="header-card">
-            <div class="dni-number">🍀 PLANES DE PAGO</div>
-            <div class="badge">
-                ${totalRegistros} deudas
-            </div>
-        </div>
-        
-        <div class="seccion" style="border-left: 3px solid var(--violet);">
-            <div class="seccion-titulo">
-                <span class="icon">👤</span> 
-                ${data.cliente.nombre || 'Sin nombre'}
-                <span style="font-size:12px;color:#8a7ea0;font-weight:normal;margin-left:10px;">DNI: ${data.dni}</span>
-            </div>
-            
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;">
-                <div style="background:rgba(0,0,0,0.2);border-radius:8px;padding:10px;text-align:center;border:1px solid rgba(79,70,229,0.1);">
-                    <div style="font-size:10px;color:#8a7ea0;">💰 Total Mínimo Cancelatorio</div>
-                    <div style="font-size:18px;font-weight:bold;color:#fbbf24;">${formatearMonto(totalMinimo)}</div>
-                </div>
-                <div style="background:rgba(0,0,0,0.2);border-radius:8px;padding:10px;text-align:center;border:1px solid rgba(79,70,229,0.1);">
-                    <div style="font-size:10px;color:#8a7ea0;">💰 Total Saldo Exigible</div>
-                    <div style="font-size:18px;font-weight:bold;color:#a78bfa;">${formatearMonto(totalSaldo)}</div>
-                </div>
-            </div>
-            
-            ${Object.keys(data.productos).length > 0 ? `
-            <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;">
-                ${Object.entries(data.productos).map(([tipo, cantidad]) => `
-                    <span style="background:rgba(79,70,229,0.1);padding:4px 12px;border-radius:12px;font-size:11px;color:#a78bfa;">
-                        ${tipo}: ${cantidad}
-                    </span>
-                `).join('')}
-            </div>` : ''}
-        </div>
-        
-        <div class="seccion" style="border-left: 3px solid #fbbf24;margin-top:10px;">
-            <div class="seccion-titulo">
-                <span class="icon">🍀</span> 
-                PLANES DE PAGO - PROMEDIOS
-                <span style="font-size:10px;color:#8a7ea0;font-weight:normal;margin-left:10px;">(promedio de todas las deudas)</span>
-            </div>
-            
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;">
-                ${planesKeys.map(key => {
-                    const cuotas = parseInt(key.replace('_CUOTAS', ''));
-                    const promedio = planesPromedio[key];
-                    if (promedio > 0) {
-                        return `
-                            <div style="background:rgba(0,0,0,0.2);border-radius:6px;padding:8px;text-align:center;border:1px solid rgba(251,191,36,0.15);">
-                                <div style="color:#8a7ea0;font-size:9px;">${cuotas} cuotas</div>
-                                <div style="color:#fbbf24;font-weight:bold;font-size:14px;">${formatearMonto(promedio)}</div>
-                            </div>
-                        `;
-                    }
-                    return '';
-                }).filter(Boolean).join('')}
-            </div>
-            
-            ${mejorPlan ? `
-            <div style="margin-top:10px;padding:8px 12px;background:rgba(251,191,36,0.08);border-radius:6px;border:1px solid rgba(251,191,36,0.2);text-align:center;">
-                <span style="color:#8a7ea0;font-size:12px;">🏆 Mejor plan promedio:</span>
-                <span style="color:#fbbf24;font-weight:bold;font-size:16px;">${mejorPlan.cuotas} cuotas - ${formatearMonto(mejorPlan.monto)}</span>
-                <span style="color:#8a7ea0;font-size:10px;margin-left:8px;">(el más corto)</span>
-            </div>
-            ` : `
-            <div style="margin-top:10px;padding:8px 12px;background:rgba(255,0,0,0.04);border-radius:6px;border:1px solid rgba(255,0,0,0.08);text-align:center;">
-                <span style="color:#8a7ea0;font-size:12px;">⚠️ No hay planes de pago disponibles</span>
-            </div>
-            `}
-        </div>`;
-    
-    html += `
-        <div style="margin-top:10px;">
-            <div class="seccion-titulo" style="font-size:13px;margin-bottom:8px;padding:0 4px;color:#27A17C;">
-                <span class="icon">📋</span> 
-                DETALLE POR DEUDA
-                <span style="font-size:11px;color:#8a7ea0;font-weight:normal;margin-left:10px;">${totalRegistros} registros</span>
-            </div>
-    `;
-    
-    data.resultados.forEach((row, index) => {
-        const minimo = parseFloat(row.MINIMO_CANCELATORIO || 0);
-        const saldo = parseFloat(row.SALDO_EXIGIBLE || 0);
-        const fecha = row.FECHA_MORA || '-';
-        const tipo = row.TIPO_PROD || 'Otros';
-        const codProd = row.COD_PROD || '-';
-        
-        const planesDeuda = planesKeys.map(key => ({
-            cuotas: parseInt(key.replace('_CUOTAS', '')),
-            valor: parseFloat(row[key] || 0)
-        })).filter(p => p.valor > 0);
-        
-        html += `
-            <div class="seccion" style="border-left: 3px solid #27A17C;margin-top:6px;padding:10px 12px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
-                    <div style="font-size:12px;font-weight:bold;color:#f0ecf5;">
-                        <span class="icon">📄</span> Deuda #${index + 1}
-                        <span style="font-size:10px;color:#8a7ea0;font-weight:normal;margin-left:8px;">${tipo}</span>
-                    </div>
-                    <div style="font-size:10px;color:#8a7ea0;">Código: ${codProd}</div>
-                </div>
-                
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;font-size:11px;margin-top:4px;">
-                    <div><span style="color:#8a7ea0;">Fecha Mora:</span> <span style="color:#f0ecf5;">${fecha}</span></div>
-                    <div><span style="color:#8a7ea0;">Mínimo:</span> <span style="color:#fbbf24;">${formatearMonto(minimo)}</span></div>
-                    <div><span style="color:#8a7ea0;">Saldo:</span> <span style="color:#a78bfa;">${formatearMonto(saldo)}</span></div>
-                </div>
-                
-                ${planesDeuda.length > 0 ? `
-                <div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(39,161,124,0.15);">
-                    <div style="display:grid;grid-template-columns:repeat(${Math.min(planesDeuda.length, 6)},1fr);gap:4px;font-size:10px;">
-                        ${planesDeuda.map(p => `
-                            <div style="background:rgba(39,161,124,0.1);border-radius:4px;padding:3px 4px;text-align:center;border:1px solid rgba(39,161,124,0.1);">
-                                <div style="color:#8a7ea0;">${p.cuotas}c</div>
-                                <div style="color:#27A17C;font-weight:bold;font-size:11px;">${formatearMonto(p.valor)}</div>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-                ` : `
-                <div style="margin-top:4px;font-size:10px;color:#8a7ea0;text-align:center;padding:4px;border-top:1px solid rgba(39,161,124,0.1);">
-                    Sin planes de pago disponibles
-                </div>
-                `}
-            </div>
-        `;
-    });
-    
-    html += `</div>`;
-    
-    html += `
-        <div class="estadisticas-busqueda">
-            <span>📊 <strong>${totalRegistros}</strong> deudas</span>
-            <span>💳 <strong>${Object.keys(data.productos).length}</strong> tipos</span>
-            <span>🔍 <strong>${data.dni}</strong></span>
-        </div>
-    `;
-    
-    resultDiv.innerHTML = html;
-}
 
 // ============================================================
 // CONSTRUIR TEXTO PLANO PARA MACRO
 // ============================================================
+
 
 function construirTextoCuotas(data) {
     const formatear = (v) => {
@@ -1465,11 +1279,21 @@ function construirTextoCuotas(data) {
     texto += `👤 ${data.cliente || 'Sin nombre'}\n`;
     texto += `📌 DNI: ${data.dni}\n`;
     texto += `📊 Total de registros: ${data.total_registros}\n\n`;
-
     texto += `📋 DETALLE POR CUOTA\n\n`;
 
     (data.resultados || []).forEach((row, index) => {
-        texto += `📄 CUOTA #${row.NumCuota || index + 1}\n`;
+        const estado = row.Estado || '-';
+        const esMora = estado.toLowerCase().includes('mora');
+
+        let diasMora = 0;
+        if (esMora) {
+            diasMora = parseFloat(row.Mora) || 0;
+        }
+
+        const iconoMora = esMora ? (diasMora >= 90 ? '☠️' : (diasMora > 0 ? '🚨' : '')) : '';
+        const diasMoraTexto = esMora && diasMora > 0 ? `${diasMora} días` : '';
+
+        texto += `📄 CUOTA #${row.NumCuota || index + 1} ${iconoMora}\n`;
         texto += `  Vencimiento: ${row.Vencimiento || '-'}\n`;
         texto += `  Valor cuota: ${formatear(row.ValorCuota)}\n`;
         texto += `  Saldo capital: ${formatear(row.SaldoCapital)}\n`;
@@ -1477,13 +1301,11 @@ function construirTextoCuotas(data) {
         texto += `  Pagado: ${formatear(row.Pagado)}\n`;
         texto += `  Saldo: ${formatear(row.Saldo)}\n`;
         texto += `  Fecha pago: ${row.Fpago || '-'}\n`;
-        texto += `  Estado: ${row.Estado || '-'}\n\n`;
+        texto += `  Estado: ${estado}${diasMoraTexto ? ` · ${diasMoraTexto}` : ''}\n\n`;
     });
 
     return texto;
 }
-
-
 
 function construirTextoMacro(data) {
     const formatear = (v) => {
