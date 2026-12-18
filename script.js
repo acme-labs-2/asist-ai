@@ -1186,11 +1186,10 @@ function mostrarCuotas(data) {
         <div class="seccion" style="border-left: 3px solid var(--violet);">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
                 <div style="flex:1;min-width:180px;">
-                    <div class="seccion-titulo">
-                        <span class="icon">👤</span>
-                        ${cliente}
-                        <span style="font-size:12px;color:#8a7ea0;font-weight:normal;margin-left:10px;">DNI: ${data.dni}</span>
-                    </div>
+<div class="seccion-titulo" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
+    <span><span class="icon">👤</span> ${cliente}</span>
+    <span style="font-size:12px;color:#8a7ea0;font-weight:normal;margin-left:22px;">DNI: ${data.dni}</span>
+</div>
                 </div>
 
                 <div style="text-align:right;flex-shrink:0;">
