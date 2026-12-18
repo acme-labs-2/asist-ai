@@ -1173,9 +1173,40 @@ function mostrarCuotas(data) {
     const totalRegistros = data.total_registros || 0;
     const cliente = data.cliente || 'Sin nombre';
 
-    const saldoTotal = (data.resultados || []).reduce((acc, row) => {
-        return acc + (parseFloat(row.Saldo) || 0);
-    }, 0);
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+
+    function parseFechaAR(str) {
+        if (!str) return null;
+        const partes = String(str).split('/');
+        if (partes.length !== 3) return null;
+        const d = new Date(`${partes[2]}-${partes[1]}-${partes[0]}`);
+        if (isNaN(d.getTime())) return null;
+        d.setHours(0, 0, 0, 0);
+        return d;
+    }
+
+    let saldoVencido = 0;
+    let saldoPorVencer = 0;
+
+    (data.resultados || []).forEach(row => {
+        const saldo = parseFloat(row.Saldo) || 0;
+        if (saldo <= 0) return;
+
+        const estadoLower = (row.Estado || '').toLowerCase();
+        const esMora = estadoLower.includes('mora');
+
+        const fechaVenc = parseFechaAR(row.Vencimiento);
+        const vencida = esMora || (fechaVenc && fechaVenc < hoy);
+
+        if (vencida) {
+            saldoVencido += saldo;
+        } else {
+            saldoPorVencer += saldo;
+        }
+    });
+
+    const saldoTotal = saldoVencido + saldoPorVencer;
 
     let html = `
         <div class="header-card">
@@ -1186,16 +1217,30 @@ function mostrarCuotas(data) {
         <div class="seccion" style="border-left: 3px solid var(--violet);">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
                 <div style="flex:1;min-width:180px;">
-<div class="seccion-titulo" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
-    <span><span class="icon">👤</span> ${cliente}</span>
-    <span style="font-size:12px;color:#8a7ea0;font-weight:normal;margin-left:22px;">DNI: ${data.dni}</span>
-</div>
+                    <div class="seccion-titulo" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;">
+                        <span><span class="icon">👤</span> ${cliente}</span>
+                        <span style="font-size:12px;color:#8a7ea0;font-weight:normal;margin-left:22px;">DNI: ${data.dni}</span>
+                    </div>
                 </div>
 
-                <div style="text-align:right;flex-shrink:0;">
-                    <div style="font-size:10px;color:#8a7ea0;letter-spacing:1px;text-transform:uppercase;">Saldo adeudado</div>
-                    <div style="font-size:26px;font-weight:bold;color:#ff1744;line-height:1.1;text-shadow:0 0 18px rgba(255,23,68,0.35);">
-                        ${formatearMonto(saldoTotal)}
+                <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;gap:4px;">
+                    <div>
+                        <div style="font-size:10px;color:#8a7ea0;letter-spacing:1px;text-transform:uppercase;">Saldo vencido</div>
+                        <div style="font-size:22px;font-weight:bold;color:#ff1744;line-height:1.1;text-shadow:0 0 18px rgba(255,23,68,0.35);">
+                            ${formatearMonto(saldoVencido)}
+                        </div>
+                    </div>
+                    <div>
+                        <div style="font-size:10px;color:#8a7ea0;letter-spacing:1px;text-transform:uppercase;">Saldo por vencer</div>
+                        <div style="font-size:18px;font-weight:bold;color:#fbbf24;line-height:1.1;text-shadow:0 0 18px rgba(251,191,36,0.25);">
+                            ${formatearMonto(saldoPorVencer)}
+                        </div>
+                    </div>
+                    <div style="margin-top:2px;padding-top:4px;border-top:1px solid rgba(160,68,255,0.1);">
+                        <div style="font-size:9px;color:#8a7ea0;letter-spacing:1px;text-transform:uppercase;">Total adeudado</div>
+                        <div style="font-size:16px;font-weight:bold;color:#a78bfa;">
+                            ${formatearMonto(saldoTotal)}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1211,8 +1256,14 @@ function mostrarCuotas(data) {
 
     (data.resultados || []).forEach((row, index) => {
         const estado = row.Estado || '-';
-        const esMora = estado.toLowerCase().includes('mora');
-        const colorBorde = esMora ? 'var(--red)' : 'var(--green)';
+        const estadoLower = estado.toLowerCase();
+        const esMora = estadoLower.includes('mora');
+        const esPagada = estadoLower.includes('pagad');
+        const esPendiente = !esMora && !esPagada;
+
+        let colorBorde = 'var(--gold)';
+        if (esMora) colorBorde = 'var(--red)';
+        else if (esPagada) colorBorde = 'var(--green)';
 
         // Si está pagada => mora 0. Solo calcular si está en mora.
         let diasMora = 0;
@@ -1230,7 +1281,7 @@ function mostrarCuotas(data) {
                         <span class="icon">📄</span> Cuota #${row.NumCuota || index + 1}
                         ${iconoMora ? `<span style="margin-left:6px;font-size:16px;" title="${diasMoraTexto}">${iconoMora}</span>` : ''}
                     </div>
-                    <div style="font-size:11px;color:${esMora ? '#ff6b6b' : '#00c896'};font-weight:bold;">
+                    <div style="font-size:11px;color:${esMora ? '#ff6b6b' : (esPagada ? '#00c896' : '#fbbf24')};font-weight:bold;">
                         ${estado}${diasMoraTexto ? ` · ${diasMoraTexto}` : ''}
                     </div>
                 </div>
@@ -1260,7 +1311,6 @@ function mostrarCuotas(data) {
 
     resultDiv.innerHTML = html;
 }
-
 
 // ============================================================
 // CONSTRUIR TEXTO PLANO PARA MACRO
