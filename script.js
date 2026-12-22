@@ -145,6 +145,7 @@ const CREDIT_API_URL = 'https://carover0.xyz/api/crediticia.php';
 const EMPRESAS_API_URL = 'https://carover0.xyz/api/empresas.php';
 const MACRO_API_URL = 'https://carover0.xyz/api/macro.php';
 const CUOTAS_API_URL = 'https://carover0.xyz/api/cuotas.php';
+const VINCULOS_API_URL = 'https://carover0.xyz/api/buscar_vinculos.php';
 
 let ultimoResultado = '';
 let totalRegistros = 'Cargando...';
@@ -207,6 +208,24 @@ async function buscarEmpresaPorCUIT(cuit) {
     } catch (e) {
         console.error('Error en búsqueda de empresas:', e);
         return { error: e.message };
+    }
+}
+
+// ============================================================
+// CONSULTA CENTRAL DE VÍNCULOS (DNI PADRE)
+// ============================================================
+async function fetchVinculos(dniPadre) {
+    try {
+        const response = await fetch(`${VINCULOS_API_URL}?dni=${encodeURIComponent(dniPadre)}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (!data || !data.ok) {
+            return { ok: false, error: (data && data.error) || 'Error al consultar vínculos', resultados: [] };
+        }
+        return data;
+    } catch (e) {
+        console.error('Error en fetchVinculos:', e);
+        return { ok: false, error: e.message, resultados: [] };
     }
 }
 
@@ -395,6 +414,55 @@ function mostrarDeudas(deudas) {
 }
 
 // ============================================================
+// MOSTRAR VÍNCULOS (HTML) - DNI PADRE
+// ============================================================
+function mostrarVinculosHTML(data, dniPadre) {
+    const resultados = (data && data.resultados) ? data.resultados : [];
+    if (resultados.length === 0) return '';
+
+    let html = `
+        <div class="seccion" style="border-left: 3px solid var(--violet);">
+            <div class="seccion-titulo">
+                <span class="icon">🔗</span>
+                VÍNCULOS (DNI PADRE: ${dniPadre})
+                <span style="font-size:11px;color:#8a7ea0;font-weight:normal;margin-left:10px;">${resultados.length} registro${resultados.length > 1 ? 's' : ''}</span>
+            </div>
+    `;
+
+    resultados.forEach((row, index) => {
+        const nombreCompleto = [row.APELLIDO, row.NOMBRE].filter(Boolean).join(', ') || '---';
+        const fallecido = (row.FALLECIDO || '').toString().trim().toUpperCase();
+        const esFallecido = fallecido === 'SI' || fallecido === 'SÍ' || fallecido === '1' || fallecido === 'TRUE';
+
+        const celulares = [row.TELEFONO_CELULAR1, row.TELEFONO_CELULAR2, row.TELEFONO_CELULAR3, row.TELEFONO_CELULAR4].filter(Boolean);
+        const fijos = [row.TELEFONO_FIJO1, row.TELEFONO_FIJO2].filter(Boolean);
+        const emails = [row.EMAIL, row.EMAIL2, row.EMAIL3].filter(Boolean);
+
+        html += `
+            <div style="padding:10px 0;border-bottom:${index < resultados.length - 1 ? '1px solid rgba(160,68,255,0.08)' : 'none'};">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
+                    <span style="font-size:13px;font-weight:bold;color:#f0ecf5;">
+                        ${nombreCompleto}
+                        ${esFallecido ? `<span style="font-size:11px;color:#ff1744;margin-left:6px;">⚠️ FALLECIDO</span>` : ''}
+                    </span>
+                    <span style="font-size:11px;color:#8a7ea0;">DNI: ${row.DOCUMENTO || '---'}</span>
+                </div>
+                <div style="font-size:11px;color:#b8a8d0;margin-top:4px;line-height:1.7;">
+                    <div><span style="color:#8a7ea0;">Domicilio:</span> ${row.PADRON_DOMICILIO || 'Sin domicilio en padrón'}</div>
+                    <div><span style="color:#8a7ea0;">Localidad:</span> ${row.PADRON_LOCALIDAD || '-'} · <span style="color:#8a7ea0;">Provincia:</span> ${row.PADRON_PROVINCIA || '-'}</div>
+                    ${celulares.length ? `<div><span style="color:#8a7ea0;">Celulares:</span> ${celulares.join(' / ')}</div>` : ''}
+                    ${fijos.length ? `<div><span style="color:#8a7ea0;">Fijos:</span> ${fijos.join(' / ')}</div>` : ''}
+                    ${emails.length ? `<div><span style="color:#8a7ea0;">Emails:</span> ${emails.join(' / ')}</div>` : ''}
+                </div>
+            </div>
+        `;
+    });
+
+    html += `</div>`;
+    return html;
+}
+
+// ============================================================
 // FUNCION PARA MOSTRAR PROGRAMAS DE DESCARGA
 // ============================================================
 function mostrarDescargas() {
@@ -404,38 +472,16 @@ function mostrarDescargas() {
     btnCopiar.classList.add('visible');
     
     const programas = [
-        { 
-            nombre: 'WinRAR', 
-            archivo: 'winrar.exe', 
-            icono: '📦', 
-            descripcion: 'Compresor de archivos'
-        },
-        { 
-            nombre: 'AnyDesk', 
-            archivo: 'anydesk.rar', 
-            icono: '🖥️', 
-            descripcion: 'Escritorio remoto'
-        },
-        { 
-            nombre: 'Collector', 
-            archivo: 'collector.rar', 
-            icono: '📊', 
-            descripcion: 'CRM'
-        },
-        { 
-            nombre: 'Zoiper', 
-            archivo: 'zoiper.rar', 
-            icono: '📞', 
-            descripcion: 'Cliente VoIP'
-        }
+        { nombre: 'WinRAR', archivo: 'winrar.exe', icono: '📦', descripcion: 'Compresor de archivos' },
+        { nombre: 'AnyDesk', archivo: 'anydesk.rar', icono: '🖥️', descripcion: 'Escritorio remoto' },
+        { nombre: 'Collector', archivo: 'collector.rar', icono: '📊', descripcion: 'CRM' },
+        { nombre: 'Zoiper', archivo: 'zoiper.rar', icono: '📞', descripcion: 'Cliente VoIP' }
     ];
     
     let html = `
         <div class="header-card">
             <div class="dni-number">📥 DESCARGAS</div>
-            <div class="badge">
-                ${programas.length} aplicaciones
-            </div>
+            <div class="badge">${programas.length} aplicaciones</div>
         </div>
     `;
     
@@ -536,18 +582,29 @@ function mostrarDescargas() {
 // ============================================================
 // CONSTRUIR TEXTO PLANO PARA COPIAR
 // ============================================================
-function construirTextoPlano(data, creditData) {
+function construirTextoPlano(data, creditData, vinculosData) {
     const emails = [data.email, data.email2, data.email3].filter(Boolean).join(', ') || '-';
     
     if (data.fallecido) {
-        return `⚠️ REGISTRO FALLECIDO\n\n` +
+        let txt = `⚠️ REGISTRO FALLECIDO\n\n` +
                `Nombre: ${data.nombre || '---'}\n` +
                `DNI: ${data.dni || '---'}\n` +
                `Domicilio: ${data.domicilio || 'Sin domicilio en padrón'}\n` +
                `Localidad: ${data.localidad || '-'}\n` +
                `Provincia: ${data.provincia || '-'}\n\n` +
-               `⚠️ ESTA PERSONA SE ENCUENTRA FALLECIDA\n\n` +
-               `Origen: ${data.origen || '---'} · Fecha: ${data.timestamp || '---'}`;
+               `⚠️ ESTA PERSONA SE ENCUENTRA FALLECIDA\n\n`;
+        if (vinculosData && vinculosData.length > 0) {
+            txt += `🔗 VÍNCULOS (DNI PADRE: ${data.dni})\n`;
+            vinculosData.forEach((row, index) => {
+                const nombreCompleto = [row.APELLIDO, row.NOMBRE].filter(Boolean).join(', ') || '---';
+                txt += `  ${index + 1}. ${nombreCompleto} (DNI: ${row.DOCUMENTO || '---'})\n`;
+                txt += `     Domicilio: ${row.PADRON_DOMICILIO || 'Sin domicilio en padrón'}\n`;
+                txt += `     Localidad: ${row.PADRON_LOCALIDAD || '-'} · ${row.PADRON_PROVINCIA || '-'}\n`;
+            });
+            txt += `\n`;
+        }
+        txt += `Origen: ${data.origen || '---'} · Fecha: ${data.timestamp || '---'}`;
+        return txt;
     }
 
     let texto = `🔍 INFORME DNI ${data.dni || '---'}\n` +
@@ -591,6 +648,25 @@ function construirTextoPlano(data, creditData) {
             texto += `     Monto: $${(parseFloat(deuda.Monto) || 0).toLocaleString()}\n`;
             texto += `     Estado: ${situacionLabel}\n`;
             texto += `     Descripción: ${deuda.SituacionDesc || ''}\n`;
+        });
+        texto += `\n`;
+    }
+
+    if (vinculosData && vinculosData.length > 0) {
+        texto += `🔗 VÍNCULOS (DNI PADRE: ${data.dni})\n`;
+        vinculosData.forEach((row, index) => {
+            const nombreCompleto = [row.APELLIDO, row.NOMBRE].filter(Boolean).join(', ') || '---';
+            const fallecido = (row.FALLECIDO || '').toString().trim().toUpperCase();
+            const esFallecido = fallecido === 'SI' || fallecido === 'SÍ' || fallecido === '1' || fallecido === 'TRUE';
+            const celulares = [row.TELEFONO_CELULAR1, row.TELEFONO_CELULAR2, row.TELEFONO_CELULAR3, row.TELEFONO_CELULAR4].filter(Boolean);
+            const fijos = [row.TELEFONO_FIJO1, row.TELEFONO_FIJO2].filter(Boolean);
+            const emailsV = [row.EMAIL, row.EMAIL2, row.EMAIL3].filter(Boolean);
+            texto += `  ${index + 1}. ${nombreCompleto}${esFallecido ? ' ⚠️ FALLECIDO' : ''} (DNI: ${row.DOCUMENTO || '---'})\n`;
+            texto += `     Domicilio: ${row.PADRON_DOMICILIO || 'Sin domicilio en padrón'}\n`;
+            texto += `     Localidad: ${row.PADRON_LOCALIDAD || '-'} · ${row.PADRON_PROVINCIA || '-'}\n`;
+            if (celulares.length) texto += `     Celulares: ${celulares.join(' / ')}\n`;
+            if (fijos.length) texto += `     Fijos: ${fijos.join(' / ')}\n`;
+            if (emailsV.length) texto += `     Emails: ${emailsV.join(' / ')}\n`;
         });
         texto += `\n`;
     }
@@ -702,6 +778,18 @@ function detectarComando(query) {
     const cuotasMatchSpace = query.match(/^cuotas\s+(\d{6,9})$/i);
     if (cuotasMatchSpace) {
         return { tipo: 'cuotas', valor: cuotasMatchSpace[1] };
+    }
+
+    // Comando: vinculos-XXXXXXXX (con guión)
+    const vinculosMatch = query.match(/^vinculos-?(\d{6,9})$/i);
+    if (vinculosMatch) {
+        return { tipo: 'vinculos', valor: vinculosMatch[1] };
+    }
+
+    // Comando: vinculos XXXXXXXX (con espacio)
+    const vinculosMatchSpace = query.match(/^vinculos\s+(\d{6,9})$/i);
+    if (vinculosMatchSpace) {
+        return { tipo: 'vinculos', valor: vinculosMatchSpace[1] };
     }
     
     // Comando: macro XXXXXXXX (con espacio)
@@ -843,9 +931,7 @@ function mostrarEmpresasConEstadisticas(resultado, tiempo, total) {
     let html = `
         <div class="header-card">
             <div class="dni-number">🏢 EMPRESAS</div>
-            <div class="badge">
-                ${resultado.total} resultado${resultado.total > 1 ? 's' : ''}
-            </div>
+            <div class="badge">${resultado.total} resultado${resultado.total > 1 ? 's' : ''}</div>
         </div>
     `;
     
@@ -998,9 +1084,7 @@ function mostrarPoliticasConEstadisticas(resultados, termino, tiempo, total) {
     let html = `
         <div class="header-card">
             <div class="dni-number">📋 POLÍTICAS: ${termino.toUpperCase()}</div>
-            <div class="badge">
-                ${resultados.length} entidad${resultados.length > 1 ? 'es' : ''}
-            </div>
+            <div class="badge">${resultados.length} entidad${resultados.length > 1 ? 'es' : ''}</div>
         </div>
     `;
     
@@ -1047,46 +1131,26 @@ function mostrarPoliticasConEstadisticas(resultados, termino, tiempo, total) {
 }
 
 // ============================================================
-// FUNCIÓN PARA MOSTRAR PLANES DE PAGO (MACRO + DAR PRESTAMOS)
+// BUSCAR CUOTAS (COMANDO)
 // ============================================================
-
-
-
 async function buscarCuotas(dni) {
-
     console.log('▶ buscarCuotas llamado con DNI:', dni);
-
     const resultDiv = document.getElementById('resultText');
     const btnCopiar = document.getElementById('btnCopiar');
-
     btnCopiar.classList.remove('visible');
-
     try {
         const response = await fetch(`${CUOTAS_API_URL}?dni=${encodeURIComponent(dni)}`);
-
         console.log('▶ fetch status:', response.status);
-
-
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
-
         if (!data.success) {
             resultDiv.innerHTML = `<div class="error">❌ ${data.error || 'Error al consultar cuotas'}</div>`;
             ultimoResultado = `❌ ${data.error || 'Error al consultar cuotas'}`;
             return;
-
-        console.log('▶ data recibida:', data);
-
         }
-
         if (data.total_registros === 0) {
             resultDiv.innerHTML = `
-                <div class="header-card">
-                    <div class="dni-number">📄 CUOTAS</div>
-                </div>
+                <div class="header-card"><div class="dni-number">📄 CUOTAS</div></div>
                 <div class="seccion" style="border-color: rgba(255,181,48,0.3);">
                     <div style="text-align:center;padding:20px;color:#fbbf24;">
                         📭 No se encontraron cuotas para el DNI <strong>${dni}</strong>
@@ -1096,11 +1160,9 @@ async function buscarCuotas(dni) {
             ultimoResultado = `📄 CUOTAS\n${'─'.repeat(40)}\n\nDNI: ${dni}\nNo se encontraron registros.`;
             return;
         }
-
         mostrarCuotas(data);
         ultimoResultado = construirTextoCuotas(data);
         btnCopiar.classList.add('visible');
-
     } catch (e) {
         console.error('Error en buscarCuotas:', e);
         resultDiv.innerHTML = `<div class="error">❌ Error al consultar cuotas: ${e.message}</div>`;
@@ -1108,35 +1170,25 @@ async function buscarCuotas(dni) {
     }
 }
 
-
-
-
+// ============================================================
+// BUSCAR MACRO (COMANDO)
+// ============================================================
 async function buscarMacro(dni) {
     const resultDiv = document.getElementById('resultText');
     const btnCopiar = document.getElementById('btnCopiar');
-    
     btnCopiar.classList.remove('visible');
-    
     try {
         const response = await fetch(`${MACRO_API_URL}?dni=${encodeURIComponent(dni)}`);
-        
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-        
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
-        
         if (!data.success) {
             resultDiv.innerHTML = `<div class="error">❌ ${data.error || 'Error al consultar los planes de pago'}</div>`;
             ultimoResultado = `❌ ${data.error || 'Error al consultar los planes de pago'}`;
             return;
         }
-        
         if (data.total_registros === 0) {
             resultDiv.innerHTML = `
-                <div class="header-card">
-                    <div class="dni-number">🍀 PLANES DE PAGO</div>
-                </div>
+                <div class="header-card"><div class="dni-number">🍀 PLANES DE PAGO</div></div>
                 <div class="seccion" style="border-color: rgba(255,181,48,0.3);">
                     <div style="text-align:center;padding:20px;color:#fbbf24;">
                         📭 No se encontraron planes de pago para el DNI <strong>${dni}</strong>
@@ -1146,11 +1198,9 @@ async function buscarMacro(dni) {
             ultimoResultado = `🍀 PLANES DE PAGO\n${'─'.repeat(40)}\n\nDNI: ${dni}\nNo se encontraron registros.`;
             return;
         }
-        
         mostrarPlanesPago(data);
         ultimoResultado = construirTextoMacro(data);
         btnCopiar.classList.add('visible');
-        
     } catch (e) {
         console.error('Error en buscarMacro:', e);
         resultDiv.innerHTML = `<div class="error">❌ Error al consultar los planes de pago: ${e.message}</div>`;
@@ -1159,23 +1209,17 @@ async function buscarMacro(dni) {
 }
 
 // ============================================================
-// MOSTRAR PLANES DE PAGO (VERSIÓN CONSOLIDADA - SIMPLIFICADA)
+// MOSTRAR CUOTAS
 // ============================================================
-
 function mostrarCuotas(data) {
     const resultDiv = document.getElementById('resultText');
-
     const formatearMonto = (valor) => {
         if (valor === null || valor === undefined || valor === '') return '-';
         return '$' + Number(valor).toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     };
-
     const totalRegistros = data.total_registros || 0;
     const cliente = data.cliente || 'Sin nombre';
-
-    const hoy = new Date();
-    hoy.setHours(0, 0, 0, 0);
-
+    const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
     function parseFechaAR(str) {
         if (!str) return null;
         const partes = String(str).split('/');
@@ -1185,35 +1229,22 @@ function mostrarCuotas(data) {
         d.setHours(0, 0, 0, 0);
         return d;
     }
-
-    let saldoVencido = 0;
-    let saldoPorVencer = 0;
-
+    let saldoVencido = 0, saldoPorVencer = 0;
     (data.resultados || []).forEach(row => {
         const saldo = parseFloat(row.Saldo) || 0;
         if (saldo <= 0) return;
-
         const estadoLower = (row.Estado || '').toLowerCase();
         const esMora = estadoLower.includes('mora');
-
         const fechaVenc = parseFechaAR(row.Vencimiento);
         const vencida = esMora || (fechaVenc && fechaVenc < hoy);
-
-        if (vencida) {
-            saldoVencido += saldo;
-        } else {
-            saldoPorVencer += saldo;
-        }
+        if (vencida) saldoVencido += saldo; else saldoPorVencer += saldo;
     });
-
     const saldoTotal = saldoVencido + saldoPorVencer;
-
     let html = `
         <div class="header-card">
             <div class="dni-number">📄 CUOTAS</div>
             <div class="badge">${totalRegistros} registros</div>
         </div>
-
         <div class="seccion" style="border-left: 3px solid var(--violet);">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
                 <div style="flex:1;min-width:180px;">
@@ -1222,58 +1253,39 @@ function mostrarCuotas(data) {
                         <span style="font-size:12px;color:#8a7ea0;font-weight:normal;margin-left:22px;">DNI: ${data.dni}</span>
                     </div>
                 </div>
-
                 <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;gap:4px;">
                     <div>
                         <div style="font-size:10px;color:#8a7ea0;letter-spacing:1px;text-transform:uppercase;">Saldo vencido</div>
-                        <div style="font-size:22px;font-weight:bold;color:#ff1744;line-height:1.1;text-shadow:0 0 18px rgba(255,23,68,0.35);">
-                            ${formatearMonto(saldoVencido)}
-                        </div>
+                        <div style="font-size:22px;font-weight:bold;color:#ff1744;line-height:1.1;">${formatearMonto(saldoVencido)}</div>
                     </div>
                     <div>
                         <div style="font-size:10px;color:#8a7ea0;letter-spacing:1px;text-transform:uppercase;">Saldo por vencer</div>
-                        <div style="font-size:18px;font-weight:bold;color:#fbbf24;line-height:1.1;text-shadow:0 0 18px rgba(251,191,36,0.25);">
-                            ${formatearMonto(saldoPorVencer)}
-                        </div>
+                        <div style="font-size:18px;font-weight:bold;color:#fbbf24;line-height:1.1;">${formatearMonto(saldoPorVencer)}</div>
                     </div>
                     <div style="margin-top:2px;padding-top:4px;border-top:1px solid rgba(160,68,255,0.1);">
                         <div style="font-size:9px;color:#8a7ea0;letter-spacing:1px;text-transform:uppercase;">Total adeudado</div>
-                        <div style="font-size:16px;font-weight:bold;color:#a78bfa;">
-                            ${formatearMonto(saldoTotal)}
-                        </div>
+                        <div style="font-size:16px;font-weight:bold;color:#a78bfa;">${formatearMonto(saldoTotal)}</div>
                     </div>
                 </div>
             </div>
         </div>
-
         <div style="margin-top:10px;">
             <div class="seccion-titulo" style="font-size:13px;margin-bottom:8px;padding:0 4px;color:#27A17C;">
-                <span class="icon">📋</span>
-                DETALLE DE CUOTAS
+                <span class="icon">📋</span> DETALLE DE CUOTAS
                 <span style="font-size:11px;color:#8a7ea0;font-weight:normal;margin-left:10px;">${totalRegistros} registros</span>
             </div>
     `;
-
     (data.resultados || []).forEach((row, index) => {
         const estado = row.Estado || '-';
         const estadoLower = estado.toLowerCase();
         const esMora = estadoLower.includes('mora');
         const esPagada = estadoLower.includes('pagad');
-        const esPendiente = !esMora && !esPagada;
-
         let colorBorde = 'var(--gold)';
-        if (esMora) colorBorde = 'var(--red)';
-        else if (esPagada) colorBorde = 'var(--green)';
-
-        // Si está pagada => mora 0. Solo calcular si está en mora.
+        if (esMora) colorBorde = 'var(--red)'; else if (esPagada) colorBorde = 'var(--green)';
         let diasMora = 0;
-        if (esMora) {
-            diasMora = parseFloat(row.Mora) || 0;
-        }
-
+        if (esMora) diasMora = parseFloat(row.Mora) || 0;
         const iconoMora = esMora ? (diasMora >= 90 ? '☠️' : (diasMora > 0 ? '🚨' : '')) : '';
         const diasMoraTexto = esMora && diasMora > 0 ? `${diasMora} días` : '';
-
         html += `
             <div class="seccion" style="border-left: 3px solid ${colorBorde};margin-top:6px;padding:10px 12px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
@@ -1285,7 +1297,6 @@ function mostrarCuotas(data) {
                         ${estado}${diasMoraTexto ? ` · ${diasMoraTexto}` : ''}
                     </div>
                 </div>
-
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:11px;margin-top:4px;">
                     <div><span style="color:#8a7ea0;">Vencimiento:</span> <span style="color:#f0ecf5;">${row.Vencimiento || '-'}</span></div>
                     <div><span style="color:#8a7ea0;">Valor cuota:</span> <span style="color:#fbbf24;">${formatearMonto(row.ValorCuota)}</span></div>
@@ -1299,49 +1310,37 @@ function mostrarCuotas(data) {
             </div>
         `;
     });
-
     html += `</div>`;
-
     html += `
         <div class="estadisticas-busqueda">
             <span>📊 <strong>${totalRegistros}</strong> cuotas</span>
             <span>🔍 <strong>${data.dni}</strong></span>
         </div>
     `;
-
     resultDiv.innerHTML = html;
 }
 
 // ============================================================
-// CONSTRUIR TEXTO PLANO PARA MACRO
+// CONSTRUIR TEXTO CUOTAS
 // ============================================================
-
-
 function construirTextoCuotas(data) {
     const formatear = (v) => {
         if (v === null || v === undefined || v === '') return '-';
         return '$' + Number(v).toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     };
-
     let texto = `📄 CUOTAS\n`;
     texto += `${'─'.repeat(50)}\n\n`;
     texto += `👤 ${data.cliente || 'Sin nombre'}\n`;
     texto += `📌 DNI: ${data.dni}\n`;
     texto += `📊 Total de registros: ${data.total_registros}\n\n`;
     texto += `📋 DETALLE POR CUOTA\n\n`;
-
     (data.resultados || []).forEach((row, index) => {
         const estado = row.Estado || '-';
         const esMora = estado.toLowerCase().includes('mora');
-
         let diasMora = 0;
-        if (esMora) {
-            diasMora = parseFloat(row.Mora) || 0;
-        }
-
+        if (esMora) diasMora = parseFloat(row.Mora) || 0;
         const iconoMora = esMora ? (diasMora >= 90 ? '☠️' : (diasMora > 0 ? '🚨' : '')) : '';
         const diasMoraTexto = esMora && diasMora > 0 ? `${diasMora} días` : '';
-
         texto += `📄 CUOTA #${row.NumCuota || index + 1} ${iconoMora}\n`;
         texto += `  Vencimiento: ${row.Vencimiento || '-'}\n`;
         texto += `  Valor cuota: ${formatear(row.ValorCuota)}\n`;
@@ -1352,34 +1351,30 @@ function construirTextoCuotas(data) {
         texto += `  Fecha pago: ${row.Fpago || '-'}\n`;
         texto += `  Estado: ${estado}${diasMoraTexto ? ` · ${diasMoraTexto}` : ''}\n\n`;
     });
-
     return texto;
 }
 
+// ============================================================
+// CONSTRUIR TEXTO MACRO
+// ============================================================
 function construirTextoMacro(data) {
     const formatear = (v) => {
         if (!v && v !== 0) return '-';
         return '$' + Number(v).toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     };
-    
     const planesKeys = ['3_CUOTAS', '6_CUOTAS', '9_CUOTAS', '12_CUOTAS', '18_CUOTAS', '24_CUOTAS'];
     const planesPromedio = {};
-    
     planesKeys.forEach(key => {
         let valores = [];
         data.resultados.forEach(row => {
             const val = parseFloat(row[key] || 0);
             if (val > 0) valores.push(val);
         });
-        
         if (valores.length > 0) {
             const sum = valores.reduce((a, b) => a + b, 0);
             planesPromedio[key] = sum / valores.length;
-        } else {
-            planesPromedio[key] = 0;
-        }
+        } else planesPromedio[key] = 0;
     });
-    
     let mejorPlan = null;
     const planesOrdenados = ['3_CUOTAS', '6_CUOTAS', '9_CUOTAS', '12_CUOTAS', '18_CUOTAS', '24_CUOTAS'];
     for (let key of planesOrdenados) {
@@ -1389,7 +1384,6 @@ function construirTextoMacro(data) {
             break;
         }
     }
-    
     let texto = `🍀 PLANES DE PAGO\n`;
     texto += `${'─'.repeat(50)}\n\n`;
     texto += `👤 ${data.cliente.nombre || 'Sin nombre'}\n`;
@@ -1397,29 +1391,20 @@ function construirTextoMacro(data) {
     texto += `📊 Total de deudas: ${data.total_registros}\n`;
     texto += `💰 Mínimo Cancelatorio total: ${formatear(data.total_minimo_cancelatorio)}\n`;
     texto += `💰 Saldo Exigible total: ${formatear(data.total_saldo_exigible)}\n\n`;
-    
     texto += `📦 PRODUCTOS:\n`;
     Object.entries(data.productos).forEach(([tipo, cantidad]) => {
         texto += `  ${tipo}: ${cantidad}\n`;
     });
     texto += `\n`;
-    
     texto += `🍀 PLANES DE PAGO - PROMEDIOS\n`;
     planesKeys.forEach(key => {
         const cuotas = parseInt(key.replace('_CUOTAS', ''));
-        if (planesPromedio[key] > 0) {
-            texto += `  ${cuotas} cuotas: ${formatear(planesPromedio[key])}\n`;
-        }
+        if (planesPromedio[key] > 0) texto += `  ${cuotas} cuotas: ${formatear(planesPromedio[key])}\n`;
     });
-    
-    if (mejorPlan) {
-        texto += `\n🏆 Mejor plan: ${mejorPlan.cuotas} cuotas - ${formatear(mejorPlan.monto)} (el más corto)\n`;
-    }
+    if (mejorPlan) texto += `\n🏆 Mejor plan: ${mejorPlan.cuotas} cuotas - ${formatear(mejorPlan.monto)} (el más corto)\n`;
     texto += `\n`;
-    
     texto += `${'─'.repeat(50)}\n`;
     texto += `📋 DETALLE POR DEUDA\n\n`;
-    
     data.resultados.forEach((row, index) => {
         texto += `📄 DEUDA #${index + 1}\n`;
         texto += `  Tipo: ${row.TIPO_PROD || '-'}\n`;
@@ -1427,25 +1412,18 @@ function construirTextoMacro(data) {
         texto += `  Fecha Mora: ${row.FECHA_MORA || '-'}\n`;
         texto += `  Mínimo: ${formatear(row.MINIMO_CANCELATORIO)}\n`;
         texto += `  Saldo: ${formatear(row.SALDO_EXIGIBLE)}\n`;
-        
         let tienePlan = false;
         planesKeys.forEach(key => {
             const cuotas = parseInt(key.replace('_CUOTAS', ''));
             const val = parseFloat(row[key] || 0);
             if (val > 0) {
-                if (!tienePlan) {
-                    texto += `  Planes:\n`;
-                    tienePlan = true;
-                }
+                if (!tienePlan) { texto += `  Planes:\n`; tienePlan = true; }
                 texto += `    ${cuotas} cuotas: ${formatear(val)}\n`;
             }
         });
-        if (!tienePlan) {
-            texto += `  Planes: Sin planes disponibles\n`;
-        }
+        if (!tienePlan) texto += `  Planes: Sin planes disponibles\n`;
         texto += '\n';
     });
-    
     return texto;
 }
 
@@ -1455,74 +1433,34 @@ function construirTextoMacro(data) {
 function mostrarLoadingFrutas(mensajePersonalizado = null, dni = null) {
     const mensajes = [''];
     let i = 0;
-    
     const div = document.createElement('div');
     div.id = 'spinnerLoader';
     div.innerHTML = `
         <style>
-            @keyframes spinViolet {
-                to { transform: rotate(360deg); }
-            }
+            @keyframes spinViolet { to { transform: rotate(360deg); } }
             @keyframes pulseViolet {
                 0%, 100% { box-shadow: 0 0 20px rgba(79, 70, 229, 0.25); }
                 50%      { box-shadow: 0 0 32px rgba(79, 70, 229, 0.55); }
             }
         </style>
         <div style="display:flex;flex-direction:column;align-items:center;gap:16px;padding:44px 20px;">
-            <div style="
-                position: relative;
-                width: 52px;
-                height: 52px;
-            ">
-                <div style="
-                    position: absolute;
-                    inset: 0;
-                    border: 3px solid rgba(79, 70, 229, 0.12);
-                    border-radius: 50%;
-                "></div>
-                <div style="
-                    position: absolute;
-                    inset: 0;
-                    border: 3px solid transparent;
-                    border-top-color: #4f46e5;
-                    border-right-color: #4f46e5;
-                    border-radius: 50%;
-                    animation: spinViolet 0.9s linear infinite;
-                    animation-timing-function: cubic-bezier(0.5, 0.1, 0.5, 0.9);
-                    box-shadow: 0 0 24px rgba(79, 70, 229, 0.35);
-                    animation-name: spinViolet, pulseViolet;
-                    animation-duration: 0.9s, 1.8s;
-                    animation-iteration-count: infinite, infinite;
-                    animation-timing-function: linear, ease-in-out;
-                "></div>
+            <div style="position: relative; width: 52px; height: 52px;">
+                <div style="position: absolute; inset: 0; border: 3px solid rgba(79, 70, 229, 0.12); border-radius: 50%;"></div>
+                <div style="position: absolute; inset: 0; border: 3px solid transparent; border-top-color: #4f46e5; border-right-color: #4f46e5; border-radius: 50%; animation: spinViolet 0.9s linear infinite, pulseViolet 1.8s ease-in-out infinite; box-shadow: 0 0 24px rgba(79, 70, 229, 0.35);"></div>
             </div>
-            <div id="spinnerText" style="
-                font-size: 12px;
-                color: #8a7ea0;
-                letter-spacing: 2px;
-                font-weight: 300;
-                transition: opacity 0.2s ease;
-            ">
-                ${mensajes[0]}
-            </div>
+            <div id="spinnerText" style="font-size: 12px; color: #8a7ea0; letter-spacing: 2px; font-weight: 300; transition: opacity 0.2s ease;">${mensajes[0]}</div>
         </div>
     `;
-    
     document.getElementById('resultText').innerHTML = '';
     document.getElementById('resultText').appendChild(div);
-    
     const interval = setInterval(() => {
         i = (i + 1) % mensajes.length;
         const el = document.getElementById('spinnerText');
         if (el) {
             el.style.opacity = '0.3';
-            setTimeout(() => {
-                el.textContent = mensajes[i];
-                el.style.opacity = '1';
-            }, 100);
+            setTimeout(() => { el.textContent = mensajes[i]; el.style.opacity = '1'; }, 100);
         }
     }, 350);
-    
     return {
         actualizarMensaje: () => {},
         completar: () => {
@@ -1535,6 +1473,78 @@ function mostrarLoadingFrutas(mensajePersonalizado = null, dni = null) {
             }
         }
     };
+}
+
+// ============================================================
+// BUSCAR VÍNCULOS (COMANDO INDEPENDIENTE)
+// ============================================================
+async function buscarVinculos(dniPadre) {
+    const resultDiv = document.getElementById('resultText');
+    const btnCopiar = document.getElementById('btnCopiar');
+
+    btnCopiar.classList.remove('visible');
+
+    const data = await fetchVinculos(dniPadre);
+
+    if (!data.ok) {
+        resultDiv.innerHTML = `<div class="error">❌ ${data.error || 'Error al consultar vínculos'}</div>`;
+        ultimoResultado = `❌ ${data.error || 'Error al consultar vínculos'}`;
+        return;
+    }
+
+    if (!data.resultados || data.resultados.length === 0) {
+        resultDiv.innerHTML = `
+            <div class="header-card">
+                <div class="dni-number">🔗 VÍNCULOS</div>
+            </div>
+            <div class="seccion" style="border-color: rgba(255,181,48,0.3);">
+                <div style="text-align:center;padding:20px;color:#fbbf24;">
+                    📭 No se encontraron vínculos para el DNI padre <strong>${dniPadre}</strong>
+                </div>
+            </div>
+        `;
+        ultimoResultado = `🔗 VÍNCULOS\n${'─'.repeat(40)}\n\nDNI padre: ${dniPadre}\nNo se encontraron registros.`;
+        return;
+    }
+
+    const header = `
+        <div class="header-card">
+            <div class="dni-number">🔗 VÍNCULOS</div>
+            <div class="badge">${data.resultados.length} registro${data.resultados.length > 1 ? 's' : ''}</div>
+        </div>
+    `;
+    resultDiv.innerHTML = header + mostrarVinculosHTML(data, dniPadre);
+    ultimoResultado = construirTextoVinculos(data, dniPadre);
+    btnCopiar.classList.add('visible');
+}
+
+// ============================================================
+// CONSTRUIR TEXTO PLANO PARA VÍNCULOS
+// ============================================================
+function construirTextoVinculos(data, dniPadre) {
+    const resultados = data.resultados || [];
+    let texto = `🔗 VÍNCULOS\n`;
+    texto += `${'─'.repeat(50)}\n\n`;
+    texto += `👨‍👩‍👧 DNI PADRE: ${dniPadre}\n`;
+    texto += `📊 Total: ${resultados.length}\n\n`;
+    resultados.forEach((row, index) => {
+        const nombreCompleto = [row.APELLIDO, row.NOMBRE].filter(Boolean).join(', ') || '---';
+        const fallecido = (row.FALLECIDO || '').toString().trim().toUpperCase();
+        const esFallecido = fallecido === 'SI' || fallecido === 'SÍ' || fallecido === '1' || fallecido === 'TRUE';
+        const celulares = [row.TELEFONO_CELULAR1, row.TELEFONO_CELULAR2, row.TELEFONO_CELULAR3, row.TELEFONO_CELULAR4].filter(Boolean);
+        const fijos = [row.TELEFONO_FIJO1, row.TELEFONO_FIJO2].filter(Boolean);
+        const emails = [row.EMAIL, row.EMAIL2, row.EMAIL3].filter(Boolean);
+        texto += `${index + 1}. ${nombreCompleto}${esFallecido ? ' ⚠️ FALLECIDO' : ''}\n`;
+        texto += `   Documento: ${row.DOCUMENTO || '---'}\n`;
+        texto += `   Domicilio: ${row.PADRON_DOMICILIO || 'Sin domicilio en padrón'}\n`;
+        texto += `   Localidad: ${row.PADRON_LOCALIDAD || '-'}\n`;
+        texto += `   Provincia: ${row.PADRON_PROVINCIA || '-'}\n`;
+        if (celulares.length > 0) texto += `   Celulares: ${celulares.join(' / ')}\n`;
+        if (fijos.length > 0) texto += `   Fijos: ${fijos.join(' / ')}\n`;
+        if (emails.length > 0) texto += `   Emails: ${emails.join(' / ')}\n`;
+        texto += '\n';
+    });
+    return texto;
 }
 
 // ============================================================
@@ -1578,7 +1588,6 @@ async function buscarDNI() {
     
     if (comando.tipo === 'macro') {
         const loading = mostrarLoadingFrutas('🍀 Buscando planes de pago', comando.valor);
-        
         await new Promise(resolve => setTimeout(resolve, 1500));
         loading.actualizarMensaje('📋 Consultando servidor de planes');
         await new Promise(resolve => setTimeout(resolve, 1200));
@@ -1586,7 +1595,6 @@ async function buscarDNI() {
         await new Promise(resolve => setTimeout(resolve, 1000));
         loading.actualizarMensaje('🧮 Calculando promedios');
         await new Promise(resolve => setTimeout(resolve, 800));
-        
         await buscarMacro(comando.valor);
         loading.completar();
         buscando = false;
@@ -1594,21 +1602,29 @@ async function buscarDNI() {
     }
 
     if (comando.tipo === 'cuotas') {
-	
         console.log('▶ Entrando en bloque cuotas, valor:', comando.valor);
-
         const loading = mostrarLoadingFrutas('📄 Buscando cuotas', comando.valor);
-
         await new Promise(resolve => setTimeout(resolve, 1200));
         loading.actualizarMensaje('📋 Consultando registros de cuotas');
         await new Promise(resolve => setTimeout(resolve, 1000));
         loading.actualizarMensaje('📊 Procesando estados');
         await new Promise(resolve => setTimeout(resolve, 800));
-
         await buscarCuotas(comando.valor);
-    
         console.log('▶ buscarCuotas terminó');
+        loading.completar();
+        buscando = false;
+        return;
+    }
 
+    // Comando independiente: vinculos-DNI / vinculos DNI
+    if (comando.tipo === 'vinculos') {
+        const loading = mostrarLoadingFrutas('🔗 Buscando vínculos', comando.valor);
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        loading.actualizarMensaje('📋 Consultando registros de vínculos');
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        loading.actualizarMensaje('📊 Procesando resultados');
+        await new Promise(resolve => setTimeout(resolve, 800));
+        await buscarVinculos(comando.valor);
         loading.completar();
         buscando = false;
         return;
@@ -1629,15 +1645,10 @@ async function buscarDNI() {
         if (comando.tipo === 'empresa') {
             loading.actualizarMensaje('🏢 Buscando empresas por CUIT');
             await new Promise(resolve => setTimeout(resolve, 1200));
-            
             const resultado = await buscarEmpresaPorCUIT(comando.valor);
             const tiempoFin = performance.now();
             const tiempoTotal = ((tiempoFin - tiempoInicio) / 1000).toFixed(2);
-            
-            if (resultado.resultados) {
-                totalRegistrosEncontrados = resultado.resultados.length;
-            }
-            
+            if (resultado.resultados) totalRegistrosEncontrados = resultado.resultados.length;
             loading.completar();
             await new Promise(resolve => setTimeout(resolve, 400));
             mostrarEmpresasConEstadisticas(resultado, tiempoTotal, totalRegistrosEncontrados);
@@ -1647,7 +1658,6 @@ async function buscarDNI() {
             await new Promise(resolve => setTimeout(resolve, 1000));
             
             const response = await fetch(`${API_URL}?dni=${encodeURIComponent(comando.valor)}`);
-            
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const data = await response.json();
             
@@ -1660,9 +1670,7 @@ async function buscarDNI() {
             }
             
             totalRegistrosEncontrados = 1;
-            
             resultText.innerHTML = '';
-            
             const headerHTML = `
                 <div class="header-card">
                     <div class="dni-number">🔍 ${data.dni || '---'}</div>
@@ -1672,80 +1680,48 @@ async function buscarDNI() {
             resultText.innerHTML = headerHTML;
             
             mostrarResultadoXfinder(data);
+
+            // --- VINCULOS automáticos (por DNI padre) ---
+            let vinculosDataGlobal = null;
+            try {
+                const vinculosData = await fetchVinculos(comando.valor);
+                if (vinculosData.ok && vinculosData.resultados && vinculosData.resultados.length > 0) {
+                    vinculosDataGlobal = vinculosData.resultados;
+                    totalRegistrosEncontrados += vinculosData.resultados.length;
+                    const vinculosContainer = document.createElement('div');
+                    vinculosContainer.id = 'vinculosContainer';
+                    vinculosContainer.style.marginTop = '10px';
+                    vinculosContainer.innerHTML = mostrarVinculosHTML(vinculosData, comando.valor);
+                    resultText.appendChild(vinculosContainer);
+                }
+            } catch (e) {
+                console.warn('Error al obtener vínculos:', e);
+            }
             
             if (!data.fallecido) {
                 const oldContainer = document.getElementById('creditContainer');
-                if (oldContainer) {
-                    oldContainer.remove();
-                }
+                if (oldContainer) oldContainer.remove();
                 
                 const creditContainer = document.createElement('div');
                 creditContainer.id = 'creditContainer';
                 creditContainer.style.marginTop = '10px';
-                
-                // CREDITICIO CON FRUTAS QUE AVANZAN
-                const frutasCredit = ['❤️', '❤️', '❤️', '❤️', '❤️', '❤️', '❤️', '❤️'];
-                const etiquetasCredit = [
-                    'Limpiando historial...',
-                    'Organizando deudas...',
-                    'Analizando registros...',
-                    'Verificando situaciones...',
-                    'Procesando montos...',
-                    'Ultimando detalles...',
-                    'Preparando informe...',
-                    '¡Casi listo!'
-                ];
-                let frutaCreditActual = 0;
-                
-                
-creditContainer.innerHTML = `
-    <style>
-        @keyframes spinVioletCredit {
-            to { transform: rotate(360deg); }
-        }
-        @keyframes pulseVioletCredit {
-            0%, 100% { box-shadow: 0 0 20px rgba(79, 70, 229, 0.25); }
-            50%      { box-shadow: 0 0 32px rgba(79, 70, 229, 0.55); }
-        }
-    </style>
-    <div style="text-align:center;padding:28px 20px;border:1px solid rgba(79,70,229,0.06);border-radius:16px;background:var(--bg-card);">
-        <div style="
-            position: relative;
-            width: 44px;
-            height: 44px;
-            margin: 0 auto 14px auto;
-        ">
-            <div style="
-                position: absolute;
-                inset: 0;
-                border: 3px solid rgba(79, 70, 229, 0.12);
-                border-radius: 50%;
-            "></div>
-            <div style="
-                position: absolute;
-                inset: 0;
-                border: 3px solid transparent;
-                border-top-color: #4f46e5;
-                border-right-color: #4f46e5;
-                border-radius: 50%;
-                animation: spinVioletCredit 0.9s linear infinite,
-                           pulseVioletCredit 1.8s ease-in-out infinite;
-                box-shadow: 0 0 24px rgba(79, 70, 229, 0.35);
-            "></div>
-        </div>
-        <div style="
-            font-size: 12px;
-            color: #8a7ea0;
-            letter-spacing: 2px;
-            font-weight: 300;
-        ">
-            BUSCANDO HISTORIAL CREDITICIO
-        </div>
-    </div>
-`;
-
+                creditContainer.innerHTML = `
+                    <style>
+                        @keyframes spinVioletCredit { to { transform: rotate(360deg); } }
+                        @keyframes pulseVioletCredit {
+                            0%, 100% { box-shadow: 0 0 20px rgba(79, 70, 229, 0.25); }
+                            50%      { box-shadow: 0 0 32px rgba(79, 70, 229, 0.55); }
+                        }
+                    </style>
+                    <div style="text-align:center;padding:28px 20px;border:1px solid rgba(79,70,229,0.06);border-radius:16px;background:var(--bg-card);">
+                        <div style="position: relative; width: 44px; height: 44px; margin: 0 auto 14px auto;">
+                            <div style="position: absolute; inset: 0; border: 3px solid rgba(79, 70, 229, 0.12); border-radius: 50%;"></div>
+                            <div style="position: absolute; inset: 0; border: 3px solid transparent; border-top-color: #4f46e5; border-right-color: #4f46e5; border-radius: 50%; animation: spinVioletCredit 0.9s linear infinite, pulseVioletCredit 1.8s ease-in-out infinite; box-shadow: 0 0 24px rgba(79, 70, 229, 0.35);"></div>
+                        </div>
+                        <div style="font-size: 12px; color: #8a7ea0; letter-spacing: 2px; font-weight: 300;">BUSCANDO HISTORIAL CREDITICIO</div>
+                    </div>
+                `;
                 resultText.appendChild(creditContainer);
-                
                 
                 loading.actualizarMensaje('💳 Buscando historial crediticio');
                 await new Promise(resolve => setTimeout(resolve, 1000));
@@ -1754,20 +1730,16 @@ creditContainer.innerHTML = `
                     const creditResponse = await fetch(`${CREDIT_API_URL}?dni=${encodeURIComponent(comando.valor)}`);
                     if (creditResponse.ok) {
                         const creditData = await creditResponse.json();
-                        
                         const container = document.getElementById('creditContainer');
-                        
-                        
                         if (creditData && !creditData.error && creditData.length > 0) {
                             registrosCrediticios = creditData.length;
                             totalRegistrosEncontrados += registrosCrediticios;
-                            
                             if (container) {
                                 const morosidadHTML = mostrarMorosidad(creditData);
                                 const deudasHTML = mostrarDeudas(creditData);
                                 container.outerHTML = morosidadHTML + deudasHTML;
                             }
-                            ultimoResultado = construirTextoPlano(data, creditData);
+                            ultimoResultado = construirTextoPlano(data, creditData, vinculosDataGlobal);
                         } else {
                             if (container) {
                                 container.outerHTML = `
@@ -1776,7 +1748,7 @@ creditContainer.innerHTML = `
                                     </div>
                                 `;
                             }
-                            ultimoResultado = construirTextoPlano(data, null);
+                            ultimoResultado = construirTextoPlano(data, null, vinculosDataGlobal);
                         }
                     } else {
                         const container = document.getElementById('creditContainer');
@@ -1787,7 +1759,7 @@ creditContainer.innerHTML = `
                                 </div>
                             `;
                         }
-                        ultimoResultado = construirTextoPlano(data, null);
+                        ultimoResultado = construirTextoPlano(data, null, vinculosDataGlobal);
                     }
                 } catch (e) {
                     console.warn('Error al obtener datos crediticios:', e);
@@ -1799,7 +1771,7 @@ creditContainer.innerHTML = `
                             </div>
                         `;
                     }
-                    ultimoResultado = construirTextoPlano(data, null);
+                    ultimoResultado = construirTextoPlano(data, null, vinculosDataGlobal);
                 }
             } else {
                 const origenHTML = `
@@ -1809,43 +1781,37 @@ creditContainer.innerHTML = `
                     </div>
                 `;
                 resultText.innerHTML += origenHTML;
-                ultimoResultado = construirTextoPlano(data);
+                ultimoResultado = construirTextoPlano(data, null, vinculosDataGlobal);
             }
             
             const tiempoFin = performance.now();
             const tiempoTotal = ((tiempoFin - tiempoInicio) / 1000).toFixed(2);
-            
             const estadisticasHTML = `
                 <div class="estadisticas-busqueda">
                     <span>⏱️ <strong>${tiempoTotal}s</strong></span>
                     <span>📊 <strong>${totalRegistrosEncontrados}</strong> registros encontrados</span>
                     ${registrosCrediticios > 0 ? `<span>💳 <strong>${registrosCrediticios}</strong> deudas</span>` : ''}
+                    ${vinculosDataGlobal && vinculosDataGlobal.length > 0 ? `<span>🔗 <strong>${vinculosDataGlobal.length}</strong> vínculos</span>` : ''}
                     <span>🔍 <strong>${comando.valor}</strong></span>
                 </div>
             `;
-            
             const origenElement = resultText.querySelector('.origen');
             if (origenElement) {
                 origenElement.insertAdjacentHTML('beforebegin', estadisticasHTML);
             } else {
                 resultText.innerHTML += estadisticasHTML;
             }
-            
-            mostrarBotonPDF(true);	
+            mostrarBotonPDF(true);
             loading.completar();
-
             
         } else if (comando.tipo === 'politicas') {
             loading.actualizarMensaje('📋 Buscando políticas de entidades');
             await new Promise(resolve => setTimeout(resolve, 1000));
-            
             const resultados = await buscarPoliticasAPI(comando.valor);
             const tiempoFin = performance.now();
             const tiempoTotal = ((tiempoFin - tiempoInicio) / 1000).toFixed(2);
-            
             loading.completar();
             await new Promise(resolve => setTimeout(resolve, 400));
-            
             if (resultados.error) {
                 resultText.innerHTML = `<div class="error">❌ ${resultados.error}</div>`;
             } else if (resultados.length === 0) {
@@ -1884,19 +1850,18 @@ function iniciarEfectoScan() {
         { text: "   • CUIT (10 dígitos)", style: "display:block;padding-left:6px;font-size:12.5px;color:var(--text-secondary);" },
         { text: "   • Políticas de entidades", style: "display:block;padding-left:6px;font-size:12.5px;color:var(--text-secondary);" },
         { text: "   • Calculador Macro (macro-DNI - macro DNI)", style: "display:block;padding-left:6px;font-size:12.5px;color:var(--text-secondary);" },
-{ text: "   • Cuotas CSV (cuotas-DNI - cuotas DNI)", style: "display:block;padding-left:6px;font-size:12.5px;color:var(--text-secondary);" },
+        { text: "   • Cuotas CSV (cuotas-DNI - cuotas DNI)", style: "display:block;padding-left:6px;font-size:12.5px;color:var(--text-secondary);" },
+        { text: "   • Vínculos (vinculos-DNI - vinculos DNI)", style: "display:block;padding-left:6px;font-size:12.5px;color:var(--text-secondary);" },
         { text: "", style: "display:block;height:6px;" },
         { text: "Sistema listo", style: "color:var(--green);display:block;margin-top:4px;font-size:13px;font-weight:bold;" }
     ];
     
     let index = 0;
-    
     typewriterElement.innerHTML = '';
     
     function showNextLine() {
         if (index < mensajes.length) {
             const msg = mensajes[index];
-            
             const el = document.createElement('div');
             el.innerHTML = msg.text;
             el.style.cssText = msg.style;
@@ -1909,7 +1874,6 @@ function iniciarEfectoScan() {
                 void el.offsetHeight;
                 el.style.opacity = '1';
                 el.style.transform = 'translateY(0)';
-                
                 let glowCount = 0;
                 const glowInterval = setInterval(() => {
                     if (glowCount < 3) {
@@ -1922,11 +1886,7 @@ function iniciarEfectoScan() {
                         el.style.textShadow = '0 0 20px rgba(129, 140, 248, 0.2)';
                     }
                 }, 300);
-                
-                setTimeout(() => {
-                    index++;
-                    setTimeout(showNextLine, 200);
-                }, 800);
+                setTimeout(() => { index++; setTimeout(showNextLine, 200); }, 800);
             } else if (msg.text === '') {
                 typewriterElement.appendChild(el);
                 el.style.opacity = '1';
@@ -1938,26 +1898,18 @@ function iniciarEfectoScan() {
                 void el.offsetHeight;
                 el.style.opacity = '1';
                 el.style.transform = 'translateY(0)';
-                
                 if (msg.text.includes('Sistema listo')) {
                     setTimeout(() => {
                         el.style.transition = 'all 0.6s ease';
                         let pulseCount = 0;
                         const pulseInterval = setInterval(() => {
-                            if (pulseCount < 2) {
-                                el.style.color = pulseCount % 2 === 0 ? 'var(--green)' : 'var(--green)';
-                                pulseCount++;
-                            } else {
-                                clearInterval(pulseInterval);
-                                el.style.color = 'var(--green)';
-                            }
+                            if (pulseCount < 2) { el.style.color = 'var(--green)'; pulseCount++; }
+                            else { clearInterval(pulseInterval); el.style.color = 'var(--green)'; }
                         }, 400);
                     }, 300);
                 }
-                
                 index++;
-                const delay = msg.text.includes('Base de datos') ? 400 : 
-                             msg.text.includes('Sistema listo') ? 500 : 150;
+                const delay = msg.text.includes('Base de datos') ? 400 : msg.text.includes('Sistema listo') ? 500 : 150;
                 setTimeout(showNextLine, delay);
             }
         } else {
@@ -1966,15 +1918,12 @@ function iniciarEfectoScan() {
             cursorSpan.id = 'cursor';
             cursorSpan.style.display = 'inline-block';
             typewriterElement.appendChild(cursorSpan);
-            
             const searchContainer = document.getElementById('searchContainer');
             searchContainer.classList.add('visible');
             document.getElementById('dniInput').focus();
-            
             agregarBotonChatMini();
         }
     }
-    
     setTimeout(showNextLine, 300);
 }
 
@@ -1983,29 +1932,17 @@ function iniciarEfectoScan() {
 // ============================================================
 function agregarBotonChatMini() {
     const consoleDiv = document.getElementById('consoleOutput');
-    
     const lines = consoleDiv.innerHTML.split('<br>');
     let lastLineIndex = -1;
-    
     for (let i = 0; i < lines.length; i++) {
-        if (lines[i].includes('🤖 [  CHAT CON IA  ]')) {
-            lastLineIndex = i;
-        }
+        if (lines[i].includes('🤖 [  CHAT CON IA  ]')) lastLineIndex = i;
     }
-    
     if (lastLineIndex !== -1) {
         const botonHTML = `
-            🤖 <a href="#" onclick="abrirChatIA(); return false;" style="
-                display: inline-block;
-                margin-left: 4px;
-                text-decoration: none;
-                vertical-align: middle;
-                transition: transform 0.2s;
-            " onmouseover="this.style.transform='scale(1.15)'" onmouseout="this.style.transform='scale(1)'" title="Chat con IA">
+            🤖 <a href="#" onclick="abrirChatIA(); return false;" style="display: inline-block; margin-left: 4px; text-decoration: none; vertical-align: middle; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.15)'" onmouseout="this.style.transform='scale(1)'" title="Chat con IA">
                 <img src="assets/ai.png" alt="Chat IA" style="width:20px;height:20px;display:inline-block;vertical-align:middle;border-radius:4px;">
             </a> ← Pregúntame lo que quieras
         `;
-        
         lines[lastLineIndex] = botonHTML;
         consoleDiv.innerHTML = lines.join('<br>');
     }
@@ -2024,20 +1961,11 @@ function abrirChatIA() {
 async function iniciarApp() {
     const consoleElement = document.getElementById('consoleOutput');
     const searchContainer = document.getElementById('searchContainer');
-    
-    if (consoleElement.classList.contains('oculto') === false && 
-        typewriterElement.innerHTML.length > 0) {
-        return;
-    }
-    
-    if (searchContainer.classList.contains('visible')) {
-        return;
-    }
-    
+    if (consoleElement.classList.contains('oculto') === false && typewriterElement.innerHTML.length > 0) return;
+    if (searchContainer.classList.contains('visible')) return;
     reiniciarEstado();
     typewriterElement.textContent = 'Cargando...';
     const total = await obtenerTotalRegistros();
-    
     typewriterElement.innerHTML = '';
     iniciarEfectoScan();
 }
@@ -2045,14 +1973,9 @@ async function iniciarApp() {
 // ============================================================
 // CHAT FLOTANTE - ASISTENTE INTELIGENTE
 // ============================================================
-
 const LINEAS_ENTRANTES = [
-    '1152633965',
-    '1152639134',
-    '1170780169',
-    '1152637012',
-    '1152630447',
-    '1152633093'
+    '1152633965', '1152639134', '1170780169',
+    '1152637012', '1152630447', '1152633093'
 ];
 
 const conocimientosIA = {
@@ -2069,26 +1992,16 @@ const respuestasIA = {
         '¡Buenas! 🤖 ¿En qué te ayudo?<br><br>✅ <strong>Funciones:</strong><br>• Ver líneas entrantes<br>• Generar CUIL<br><br>🔢 <span style="font-size:12px;color:#8a7ea0;">Probá con "líneas entrantes" o un DNI.</span>',
         '¡Hey! 😊 Listo para ayudar.<br><br>📋 <strong>Podés:</strong><br>• Ver el listado de líneas entrantes<br>• Calcular tu CUIL<br><br>💡 <span style="font-size:12px;color:#8a7ea0;">Ejemplo: "líneas entrantes" o "12345678"</span>'
     ],
-    despedida: [
-        '¡Hasta luego! 👋 Volvé cuando necesites algo.',
-        '¡Chau! 😊 ¡Qué tengas lindo día!',
-        '¡Gracias a vos! 🙌 ¡Nos vemos!'
-    ],
+    despedida: ['¡Hasta luego! 👋 Volvé cuando necesites algo.', '¡Chau! 😊 ¡Qué tengas lindo día!', '¡Gracias a vos! 🙌 ¡Nos vemos!'],
     ayuda: [
         '🤖 <strong>Comandos disponibles:</strong><br><br>' +
-        '📞 <strong>Líneas entrantes</strong><br>' +
-        '• "líneas entrantes" → Muestra todas<br>' +
-        '• "entrantes" → Muestra todas<br><br>' +
-        '🪪 <strong>Generar CUIL</strong><br>' +
-        '• Escribí tu DNI (6-9 dígitos)<br>' +
-        '• Agregá "F" si sos mujer<br><br>' +
+        '📞 <strong>Líneas entrantes</strong><br>• "líneas entrantes" → Muestra todas<br>• "entrantes" → Muestra todas<br><br>' +
+        '🪪 <strong>Generar CUIL</strong><br>• Escribí tu DNI (6-9 dígitos)<br>• Agregá "F" si sos mujer<br><br>' +
         '💡 <span style="font-size:12px;color:#8a7ea0;">Ejemplos: "líneas entrantes" o "12345678 F"</span>'
     ],
     presentacion: [
         '🤖 Soy tu <strong>Asistente</strong>.<br><br>' +
-        '✅ <strong>Lo que sé hacer:</strong><br>' +
-        '• Mostrar líneas entrantes<br>' +
-        '• Generar CUIL con DNI<br><br>' +
+        '✅ <strong>Lo que sé hacer:</strong><br>• Mostrar líneas entrantes<br>• Generar CUIL con DNI<br><br>' +
         '🚀 <span style="font-size:12px;color:#8a7ea0;">Probá con "ayuda" para ver cómo usar.</span>'
     ],
     default: [
@@ -2102,13 +2015,7 @@ const respuestasIA = {
     ]
 };
 
-let memoriaChat = {
-    ultimoDNI: null,
-    ultimoGenero: null,
-    generoPreferido: null,
-    mensajes: [],
-    conversaciones: 0
-};
+let memoriaChat = { ultimoDNI: null, ultimoGenero: null, generoPreferido: null, mensajes: [], conversaciones: 0 };
 
 function toggleChat() {
     const window = document.getElementById('chatWindow');
@@ -2132,7 +2039,6 @@ function agregarMensaje(texto, tipo) {
     div.innerHTML = texto;
     container.appendChild(div);
     container.scrollTop = container.scrollHeight;
-    
     if (tipo === 'user') {
         memoriaChat.mensajes.push({ rol: 'usuario', contenido: texto });
         memoriaChat.conversaciones++;
@@ -2149,7 +2055,6 @@ function mostrarLineasEntrantes() {
     let respuesta = `📞 <strong>LÍNEAS ENTRANTES</strong><br><br>`;
     respuesta += `📋 <strong>Total:</strong> ${LINEAS_ENTRANTES.length} líneas<br><br>`;
     respuesta += `<div style="background:rgba(0,0,0,0.2);border-radius:8px;padding:12px;">`;
-    
     LINEAS_ENTRANTES.forEach((linea, index) => {
         respuesta += `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(160,68,255,0.05);">`;
         respuesta += `<span style="color:#a78bfa;">${index + 1}.</span>`;
@@ -2157,41 +2062,26 @@ function mostrarLineasEntrantes() {
         respuesta += `<span style="color:#34d399;font-size:12px;">✅ Activa</span>`;
         respuesta += `</div>`;
     });
-    
     respuesta += `</div>`;
     respuesta += `<br><span style="font-size:11px;color:#8a7ea0;">💡 ¿Querés generar un CUIL? Decime tu DNI.</span>`;
-    
     return respuesta;
 }
 
 function calcularCUIL(dni, sexo) {
     const dniStr = String(dni).replace(/\D/g, '');
     if (dniStr.length < 6 || dniStr.length > 9) return null;
-    
     const dniCompleto = dniStr.padStart(8, '0');
     const genero = sexo && sexo.toUpperCase() === 'F' ? 'F' : 'M';
     const prefijo = genero === 'F' ? '27' : '20';
     const base = prefijo + dniCompleto;
-    
     const coeficientes = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
     let suma = 0;
-    for (let i = 0; i < 10; i++) {
-        suma += parseInt(base.charAt(i)) * coeficientes[i];
-    }
-    
+    for (let i = 0; i < 10; i++) suma += parseInt(base.charAt(i)) * coeficientes[i];
     const resto = suma % 11;
     let digito;
-    if (resto === 0) {
-        digito = 0;
-    } else if (resto === 1) {
-        if (genero === 'F') {
-            return '23' + dniCompleto + '4';
-        } else {
-            return '23' + dniCompleto + '9';
-        }
-    } else {
-        digito = 11 - resto;
-    }
+    if (resto === 0) digito = 0;
+    else if (resto === 1) return genero === 'F' ? '23' + dniCompleto + '4' : '23' + dniCompleto + '9';
+    else digito = 11 - resto;
     return base + digito;
 }
 
@@ -2209,12 +2099,8 @@ function extraerDNI(texto) {
 
 function extraerSexo(texto) {
     const textoLower = texto.toLowerCase();
-    if (textoLower.includes('femenino') || textoLower.includes(' mujer') || /\bf\b/.test(textoLower) || textoLower.includes(' femenino')) {
-        return 'F';
-    }
-    if (textoLower.includes('masculino') || textoLower.includes(' hombre') || /\bm\b/.test(textoLower) || textoLower.includes(' masculino')) {
-        return 'M';
-    }
+    if (textoLower.includes('femenino') || textoLower.includes(' mujer') || /\bf\b/.test(textoLower) || textoLower.includes(' femenino')) return 'F';
+    if (textoLower.includes('masculino') || textoLower.includes(' hombre') || /\bm\b/.test(textoLower) || textoLower.includes(' masculino')) return 'M';
     return null;
 }
 
@@ -2222,62 +2108,31 @@ function procesarChat(mensaje) {
     const texto = mensaje.toLowerCase().trim();
     const dni = extraerDNI(mensaje);
     const sexo = extraerSexo(mensaje);
-    
-    if (conocimientosIA.presentacion.some(p => texto.includes(p))) {
-        return obtenerRespuestaAleatoria(respuestasIA.presentacion);
-    }
-    
+    if (conocimientosIA.presentacion.some(p => texto.includes(p))) return obtenerRespuestaAleatoria(respuestasIA.presentacion);
     if (conocimientosIA.saludos.some(p => texto.includes(p))) {
         const saludo = obtenerRespuestaAleatoria(respuestasIA.saludo);
-        if (memoriaChat.ultimoDNI) {
-            return saludo + `<br><br>📝 Recuerdo tu último DNI: <strong>${memoriaChat.ultimoDNI}</strong>. ¿Queres generar otro CUIL o ver las líneas entrantes?`;
-        }
+        if (memoriaChat.ultimoDNI) return saludo + `<br><br>📝 Recuerdo tu último DNI: <strong>${memoriaChat.ultimoDNI}</strong>. ¿Queres generar otro CUIL o ver las líneas entrantes?`;
         return saludo;
     }
-    
-    if (conocimientosIA.despedidas.some(p => texto.includes(p))) {
-        return obtenerRespuestaAleatoria(respuestasIA.despedida);
-    }
-    
-    if (conocimientosIA.ayuda.some(p => texto.includes(p))) {
-        return obtenerRespuestaAleatoria(respuestasIA.ayuda);
-    }
-    
-    if (conocimientosIA.lineas.some(p => texto.includes(p))) {
-        return mostrarLineasEntrantes();
-    }
-    
+    if (conocimientosIA.despedidas.some(p => texto.includes(p))) return obtenerRespuestaAleatoria(respuestasIA.despedida);
+    if (conocimientosIA.ayuda.some(p => texto.includes(p))) return obtenerRespuestaAleatoria(respuestasIA.ayuda);
+    if (conocimientosIA.lineas.some(p => texto.includes(p))) return mostrarLineasEntrantes();
     if (sexo && !dni) {
         memoriaChat.generoPreferido = sexo;
         const generoTexto = sexo === 'F' ? 'femenino' : 'masculino';
         return `✅ ¡Entendido! Usaré género <strong>${generoTexto}</strong> para futuros CUIL. 😊<br><br>📌 Ahora decime un DNI (6-9 dígitos) para generar tu CUIL.`;
     }
-    
     if (dni) {
         let sexoFinal = sexo || memoriaChat.generoPreferido || 'M';
         const cuil = calcularCUIL(dni, sexoFinal);
-        
-        if (!cuil) {
-            return obtenerRespuestaAleatoria(respuestasIA.error);
-        }
-        
+        if (!cuil) return obtenerRespuestaAleatoria(respuestasIA.error);
         memoriaChat.ultimoDNI = dni;
         memoriaChat.ultimoGenero = sexoFinal;
-        if (!memoriaChat.generoPreferido) {
-            memoriaChat.generoPreferido = sexoFinal;
-        }
-        
+        if (!memoriaChat.generoPreferido) memoriaChat.generoPreferido = sexoFinal;
         const cuilFormateado = formatearCUIL(cuil);
         const generoTexto = sexoFinal === 'F' ? 'femenino' : 'masculino';
         const prefijo = sexoFinal === 'F' ? '27' : '20';
-        
-        const intro = [
-            '✅ ¡Listo! Acá tenés tu CUIL:',
-            '🔢 Ya lo tengo. Tu CUIL es:',
-            '📋 ¡Calculado! Este es tu CUIL:',
-            '🎯 ¡Perfecto! Tu CUIL es:'
-        ];
-        
+        const intro = ['✅ ¡Listo! Acá tenés tu CUIL:', '🔢 Ya lo tengo. Tu CUIL es:', '📋 ¡Calculado! Este es tu CUIL:', '🎯 ¡Perfecto! Tu CUIL es:'];
         let respuesta = `${obtenerRespuestaAleatoria(intro)}<br>`;
         respuesta += `<span class="cuil-result">${cuilFormateado}</span><br><br>`;
         respuesta += `📊 <strong>Detalle:</strong><br>`;
@@ -2286,31 +2141,24 @@ function procesarChat(mensaje) {
         respuesta += `• Género: ${generoTexto}`;
         respuesta += `<br><br>💡 <span style="font-size:11px;color:#8a7ea0;">¿Necesitas otro CUIL? Decime otro DNI.</span>`;
         respuesta += `<br><span style="font-size:11px;color:#8a7ea0;">📞 Escribí "líneas entrantes" para ver el listado.</span>`;
-        
         return respuesta;
     }
-    
     return obtenerRespuestaAleatoria(respuestasIA.default);
 }
 
 function enviarChat() {
     const input = document.getElementById('chatInput');
     const mensaje = input.value.trim();
-    
     if (!mensaje) return;
-    
     agregarMensaje(mensaje, 'user');
     input.value = '';
-    
     const typingDiv = document.createElement('div');
     typingDiv.className = 'chat-message bot';
     typingDiv.id = 'typingIndicator';
     typingDiv.innerHTML = '🤔 <span style="opacity:0.6;">Procesando...</span>';
     document.getElementById('chatMessages').appendChild(typingDiv);
     document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
-    
     const respuesta = procesarChat(mensaje);
-    
     setTimeout(() => {
         document.getElementById('typingIndicator').remove();
         agregarMensaje(respuesta, 'bot');
@@ -2320,32 +2168,18 @@ function enviarChat() {
 
 function iniciarChat() {
     const messages = document.getElementById('chatMessages');
-    
     messages.innerHTML = '';
-    
     const mensajeBienvenida = `🎯 <strong>¡Bienvenido al Asistente!</strong><br><br>` +
         `📌 <strong>¿Qué puedo hacer?</strong><br>` +
-        `📞 <strong>Ver líneas entrantes</strong><br>` +
-        `• Escribí "líneas entrantes"<br>` +
-        `• Te muestro todas las líneas<br><br>` +
-        `🪪 <strong>Generar CUIL</strong><br>` +
-        `• Escribí tu DNI (6-9 dígitos)<br>` +
-        `• Agregá "F" si sos mujer<br><br>` +
+        `📞 <strong>Ver líneas entrantes</strong><br>• Escribí "líneas entrantes"<br>• Te muestro todas las líneas<br><br>` +
+        `🪪 <strong>Generar CUIL</strong><br>• Escribí tu DNI (6-9 dígitos)<br>• Agregá "F" si sos mujer<br><br>` +
         `💡 <span style="font-size:12px;color:#8a7ea0;">Ejemplos: "líneas entrantes" o "12345678 F"</span><br>` +
         `📋 <span style="font-size:11px;color:#6b5b8a;">Escribí "ayuda" para ver los comandos.</span>`;
-    
     const div = document.createElement('div');
     div.className = 'chat-message bot';
     div.innerHTML = mensajeBienvenida;
     messages.appendChild(div);
-    
-    memoriaChat = {
-        ultimoDNI: null,
-        ultimoGenero: null,
-        generoPreferido: null,
-        mensajes: [],
-        conversaciones: 0
-    };
+    memoriaChat = { ultimoDNI: null, ultimoGenero: null, generoPreferido: null, mensajes: [], conversaciones: 0 };
 }
 
 // ============================================================
@@ -2353,30 +2187,22 @@ function iniciarChat() {
 // ============================================================
 function mostrarBotonPDF(mostrar) {
     const btn = document.getElementById('btnExportarPDF');
-    if (btn) {
-        btn.style.display = mostrar ? 'inline-flex' : 'none';
-    }
+    if (btn) btn.style.display = mostrar ? 'inline-flex' : 'none';
 }
 
 // ============================================================
 // EVENT LISTENERS
 // ============================================================
-
 document.addEventListener('DOMContentLoaded', async function() {
     const logged = await verificarSesion();
     if (!logged) {
         document.getElementById('loginOverlay').style.display = 'flex';
         document.getElementById('loginUser').focus();
     } else {
-        setTimeout(() => {
-            iniciarApp();
-        }, 500);
+        setTimeout(() => { iniciarApp(); }, 500);
     }
-    
     iniciarChat();
-    
     document.getElementById('chatWindow').style.display = 'none';
-    
     const input = document.getElementById('chatInput');
     input.addEventListener('keydown', function(e) {
         if (e.key === 'Enter' && !e.shiftKey) {
@@ -2389,9 +2215,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 document.addEventListener('keydown', function(e) {
     if (e.key === 'Enter') {
         const input = document.getElementById('dniInput');
-        if (document.activeElement === input) {
-            buscarDNI();
-        }
+        if (document.activeElement === input) buscarDNI();
     }
 });
 
@@ -2399,138 +2223,71 @@ document.addEventListener('keydown', function(e) {
     if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) {
         e.preventDefault();
         const dniInput = document.getElementById('dniInput');
-        if (dniInput) {
-            dniInput.value = '';
-            dniInput.focus();
-        }
+        if (dniInput) { dniInput.value = ''; dniInput.focus(); }
         const resultText = document.getElementById('resultText');
-        if (resultText) {
-            resultText.innerHTML = '';
-        }
+        if (resultText) resultText.innerHTML = '';
         const btnCopiar = document.getElementById('btnCopiar');
-        if (btnCopiar) {
-            btnCopiar.classList.remove('visible');
-        }
+        if (btnCopiar) btnCopiar.classList.remove('visible');
     }
 });
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // ============================================================
-// FUNCIÓN PARA EXPORTAR INFORME A PDF - VERSIÓN FINAL ACTUALIZADA
+// FUNCIÓN PARA EXPORTAR INFORME A PDF
 // ============================================================
 function exportarPDF() {
     const resultText = document.getElementById('resultText');
     const btnExportar = document.getElementById('btnExportarPDF');
-    
     if (!resultText || resultText.innerHTML.trim() === '') {
         alert('⚠️ No hay ningún informe para exportar. Realiza una búsqueda primero.');
         return;
     }
-    
     const contenido = resultText.innerHTML;
     if (!contenido.includes('DATOS PERSONALES') && !contenido.includes('header-card')) {
         alert('⚠️ Solo se pueden exportar informes de DNI.');
         return;
     }
-    
     btnExportar.disabled = true;
     btnExportar.textContent = '⏳ Generando PDF...';
-    
     try {
-        // Extraer datos del DOM
         const dniElement = document.querySelector('.dni-number');
         const dni = dniElement ? dniElement.textContent.replace('🔍 ', '').trim() : '---';
-        
         let nombre = 'Sin nombre';
-        let datosPersonales = {};
-        let datosLaborales = {};
-        let contactos = {};
-        let deudas = [];
-        let morosidadData = null;
-        
+        let datosPersonales = {}, datosLaborales = {}, contactos = {};
+        let deudas = [], morosidadData = null;
         document.querySelectorAll('.seccion').forEach(seccion => {
             const titulo = seccion.querySelector('.seccion-titulo');
             const tituloText = titulo ? titulo.textContent : '';
             const campos = seccion.querySelectorAll('.campo');
-            
             campos.forEach(campo => {
                 const label = campo.querySelector('.label');
                 const valor = campo.querySelector('.valor');
                 if (label && valor) {
                     const key = label.textContent.trim();
                     const value = valor.textContent.trim();
-                    
                     if (key === 'Nombre') nombre = value;
-                    
-                    if (tituloText.includes('DATOS PERSONALES')) {
-                        datosPersonales[key] = value;
-                    } else if (tituloText.includes('DATOS LABORALES')) {
-                        datosLaborales[key] = value;
-                    } else if (tituloText.includes('CONTACTO')) {
-                        contactos[key] = value;
-                    }
+                    if (tituloText.includes('DATOS PERSONALES')) datosPersonales[key] = value;
+                    else if (tituloText.includes('DATOS LABORALES')) datosLaborales[key] = value;
+                    else if (tituloText.includes('CONTACTO')) contactos[key] = value;
                 }
             });
-            
             if (tituloText.includes('NIVEL DE MOROSIDAD')) {
                 const statsDivs = seccion.querySelectorAll('div[style*="display:grid"] > div');
                 let normales = '0', riesgo = '0', irrecuperables = '0', montoTotal = '$0';
-                
                 statsDivs.forEach(div => {
                     const text = div.textContent || '';
                     const valorDiv = div.querySelector('div:last-child');
                     const valor = valorDiv ? valorDiv.textContent : '0';
-                    
                     if (text.includes('Normales')) normales = valor;
                     else if (text.includes('En riesgo')) riesgo = valor;
                     else if (text.includes('Irrecuperables')) irrecuperables = valor;
                 });
-                
-                // Buscar el monto total correctamente - MÁS ROBUSTO
                 const allText = seccion.textContent || '';
                 const montoMatch = allText.match(/\$([\d,.]+)/g);
-                if (montoMatch && montoMatch.length > 0) {
-                    // Tomar el último monto que aparece (el total)
-                    montoTotal = montoMatch[montoMatch.length - 1];
-                }
-                
-                // También buscar por el span específico
-                const montoSpans = seccion.querySelectorAll('span');
-                montoSpans.forEach(span => {
-                    const text = span.textContent || '';
-                    if (text.includes('$') && text.includes('Monto total')) {
-                        const parent = span.closest('div');
-                        if (parent) {
-                            const valorSpan = parent.querySelector('span:last-child');
-                            if (valorSpan) {
-                                const montoText = valorSpan.textContent || '';
-                                if (montoText.includes('$')) {
-                                    montoTotal = montoText;
-                                }
-                            }
-                        }
-                    }
-                });
-                
+                if (montoMatch && montoMatch.length > 0) montoTotal = montoMatch[montoMatch.length - 1];
                 const barra = seccion.querySelector('div[style*="width:"]');
                 const porcentaje = barra ? barra.style.width : '0%';
-                
                 morosidadData = { normales, riesgo, irrecuperables, montoTotal, porcentaje };
             }
-            
             if (tituloText.includes('DETALLE DE DEUDAS')) {
                 const items = seccion.querySelectorAll('div[style*="padding:8px 0;"]');
                 items.forEach(item => {
@@ -2540,122 +2297,55 @@ function exportarPDF() {
                     const infoDiv = item.querySelector('div[style*="display:flex;justify-content:space-between"]');
                     const periodoSpan = infoDiv ? infoDiv.querySelector('span:first-child') : null;
                     const montoSpan = infoDiv ? infoDiv.querySelector('span:nth-child(2)') : null;
-                    const periodo = periodoSpan ? periodoSpan.textContent : '-';
-                    const monto = montoSpan ? montoSpan.textContent : '$0';
-                    deudas.push({ entidad, estado, periodo, monto });
+                    deudas.push({ entidad, estado, periodo: periodoSpan ? periodoSpan.textContent : '-', monto: montoSpan ? montoSpan.textContent : '$0' });
                 });
             }
         });
-        
-        // Crear el PDF
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF('p', 'mm', 'a4');
         const pageWidth = doc.internal.pageSize.getWidth();
         const margin = 15;
         let y = 20;
-        
         const colores = {
-            primary: [79, 70, 229],
-            primaryDark: [49, 46, 129],
-            primaryLight: [129, 140, 248],
-            accent: [251, 191, 36],
-            success: [34, 197, 94],
-            warning: [245, 158, 11],
-            danger: [239, 68, 68],
-            pink: [255, 9, 105],
-            text: [30, 27, 43],
-            textLight: [107, 91, 138],
-            bgCard: [248, 247, 255],
-            border: [229, 231, 235],
-            white: [255, 255, 255]
+            primary: [79, 70, 229], primaryDark: [49, 46, 129], primaryLight: [129, 140, 248],
+            accent: [251, 191, 36], success: [34, 197, 94], warning: [245, 158, 11],
+            danger: [239, 68, 68], pink: [255, 9, 105], text: [30, 27, 43],
+            textLight: [107, 91, 138], bgCard: [248, 247, 255], border: [229, 231, 235], white: [255, 255, 255]
         };
-        
-        // ===== HEADER =====
-        doc.setFillColor(colores.primary[0], colores.primary[1], colores.primary[2]);
-        doc.rect(0, 0, pageWidth, 42, 'F');
-        
-        doc.setFillColor(colores.pink[0], colores.pink[1], colores.pink[2]);
-        doc.rect(0, 42, pageWidth, 3, 'F');
-        
-        doc.setTextColor(colores.white[0], colores.white[1], colores.white[2]);
-        doc.setFontSize(22);
-        doc.setFont('helvetica', 'bold');
+        doc.setFillColor(...colores.primary); doc.rect(0, 0, pageWidth, 42, 'F');
+        doc.setFillColor(...colores.pink); doc.rect(0, 42, pageWidth, 3, 'F');
+        doc.setTextColor(...colores.white); doc.setFontSize(22); doc.setFont('helvetica', 'bold');
         doc.text('asistAI', margin, 20);
-        
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(colores.primaryLight[0], colores.primaryLight[1], colores.primaryLight[2]);
+        doc.setFontSize(9); doc.setFont('helvetica', 'normal'); doc.setTextColor(...colores.primaryLight);
         doc.text('Informe Crediticio', margin, 30);
-        
         const fecha = new Date();
-        const fechaStr = fecha.toLocaleDateString('es-AR', { 
-            day: '2-digit', month: '2-digit', year: 'numeric'
-        });
-        const horaStr = fecha.toLocaleTimeString('es-AR', { 
-            hour: '2-digit', minute: '2-digit'
-        });
-        doc.setFontSize(8);
-        doc.setTextColor(199, 210, 254);
+        const fechaStr = fecha.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        const horaStr = fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+        doc.setFontSize(8); doc.setTextColor(199, 210, 254);
         doc.text(fechaStr + '  ' + horaStr, pageWidth - margin - 40, 20);
-        
-        // ===== CABECERA CON DNI Y NOMBRE =====
         y = 55;
-        
-        // Tarjeta más alta (22mm)
-        doc.setFillColor(colores.bgCard[0], colores.bgCard[1], colores.bgCard[2]);
-        doc.setDrawColor(colores.primary[0], colores.primary[1], colores.primary[2]);
-        doc.setLineWidth(0.5);
+        doc.setFillColor(...colores.bgCard); doc.setDrawColor(...colores.primary); doc.setLineWidth(0.5);
         doc.roundedRect(margin, y - 3, pageWidth - (margin * 2), 27, 4, 4, 'FD');
-        
-        // DNI - primera línea (alineado a la izquierda)
-        doc.setTextColor(colores.primary[0], colores.primary[1], colores.primary[2]);
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...colores.primary); doc.setFontSize(9); doc.setFont('helvetica', 'bold');
         doc.text('DNI:', margin + 8, y + 8);
-        
-        doc.setTextColor(colores.text[0], colores.text[1], colores.text[2]);
-        doc.setFontSize(14);
-        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...colores.text); doc.setFontSize(14); doc.setFont('helvetica', 'bold');
         doc.text(dni, margin + 18, y + 8);
-        
-        // Nombre - segunda línea (debajo del DNI, alineado a la izquierda)
-        doc.setTextColor(colores.primary[0], colores.primary[1], colores.primary[2]);
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'bold');
-        doc.text('Nombre:', margin + 8, y + 8 + 10);
-        
-        doc.setTextColor(colores.text[0], colores.text[1], colores.text[2]);
-        doc.setFontSize(13);
-        doc.setFont('helvetica', 'bold');
-        const nombreCompleto = nombre || 'Sin nombre';
-        const maxNombreLen = 55;
-        const nombreDisplay = nombreCompleto.length > maxNombreLen ? 
-                            nombreCompleto.substring(0, maxNombreLen) + '...' : 
-                            nombreCompleto;
-        doc.text(nombreDisplay, margin + 24, y + 8 + 10);
-        
+        doc.setTextColor(...colores.primary); doc.setFontSize(9); doc.setFont('helvetica', 'bold');
+        doc.text('Nombre:', margin + 8, y + 18);
+        doc.setTextColor(...colores.text); doc.setFontSize(13); doc.setFont('helvetica', 'bold');
+        const nombreDisplay = nombre.length > 55 ? nombre.substring(0, 55) + '...' : nombre;
+        doc.text(nombreDisplay, margin + 24, y + 18);
         y += 26;
-        
-        // ===== FUNCIÓN PARA CREAR BURBUJAS CON TÍTULOS CENTRADOS =====
         function crearBurbujaTitulo(texto, yPos, color) {
             const altura = 9;
-            
-            doc.setFillColor(color[0], color[1], color[2]);
-            doc.roundedRect(margin, yPos, pageWidth - (margin * 2), altura, 3, 3, 'F');
-            doc.setTextColor(colores.white[0], colores.white[1], colores.white[2]);
-            doc.setFontSize(10);
-            doc.setFont('helvetica', 'bold');
-            
+            doc.setFillColor(...color); doc.roundedRect(margin, yPos, pageWidth - (margin * 2), altura, 3, 3, 'F');
+            doc.setTextColor(...colores.white); doc.setFontSize(10); doc.setFont('helvetica', 'bold');
             const textWidth = doc.getTextWidth(texto);
             const xCentro = margin + ((pageWidth - (margin * 2)) / 2) - (textWidth / 2);
             doc.text(texto, xCentro, yPos + 6.5);
-            
             return yPos + altura + 5;
         }
-        
-        // ===== DATOS PERSONALES =====
         y = crearBurbujaTitulo('DATOS PERSONALES', y, colores.primary);
-        
         const datosGrid = [
             ['Nombre', datosPersonales['Nombre'] || '---'],
             ['DNI', datosPersonales['DNI'] || '---'],
@@ -2663,66 +2353,36 @@ function exportarPDF() {
             ['Localidad', datosPersonales['Localidad'] || '-'],
             ['Provincia', datosPersonales['Provincia'] || '-']
         ];
-        
-        datosGrid.forEach(function(item, index) {
-            const label = item[0];
-            const valor = item[1];
-            const x1 = margin + 4;
-            const x2 = margin + 50;
-            const yPos = y + (index * 7);
-            
-            doc.setFontSize(8);
-            doc.setTextColor(colores.textLight[0], colores.textLight[1], colores.textLight[2]);
-            doc.setFont('helvetica', 'bold');
-            doc.text(label + ':', x1, yPos + 1);
-            
-            doc.setTextColor(colores.text[0], colores.text[1], colores.text[2]);
-            doc.setFont('helvetica', 'normal');
-            const valorStr = String(valor || '-');
-            const maxLen = 50;
-            doc.text(valorStr.length > maxLen ? valorStr.substring(0, maxLen) + '...' : valorStr, x2, yPos + 1);
+        datosGrid.forEach((item, index) => {
+            const x1 = margin + 4, x2 = margin + 50, yPos = y + (index * 7);
+            doc.setFontSize(8); doc.setTextColor(...colores.textLight); doc.setFont('helvetica', 'bold');
+            doc.text(item[0] + ':', x1, yPos + 1);
+            doc.setTextColor(...colores.text); doc.setFont('helvetica', 'normal');
+            const v = String(item[1] || '-');
+            doc.text(v.length > 50 ? v.substring(0, 50) + '...' : v, x2, yPos + 1);
         });
         y += (datosGrid.length * 7) + 6;
-        
-        // ===== DATOS LABORALES =====
         if (Object.keys(datosLaborales).length > 0) {
             if (y > 200) { doc.addPage(); y = 20; }
-            
             y = crearBurbujaTitulo('DATOS LABORALES', y, colores.primary);
-            
             const laboralGrid = [
                 ['Empleador', datosLaborales['Empleador'] || 'Sin empleo conocido'],
                 ['CUIT', datosLaborales['CUIT'] || '-'],
                 ['Empleados', datosLaborales['Empleados'] || '-']
             ];
-            
-            laboralGrid.forEach(function(item, index) {
-                const label = item[0];
-                const valor = item[1];
-                const x1 = margin + 4;
-                const x2 = margin + 50;
-                const yPos = y + (index * 7);
-                
-                doc.setFontSize(8);
-                doc.setTextColor(colores.textLight[0], colores.textLight[1], colores.textLight[2]);
-                doc.setFont('helvetica', 'bold');
-                doc.text(label + ':', x1, yPos + 1);
-                
-                doc.setTextColor(colores.text[0], colores.text[1], colores.text[2]);
-                doc.setFont('helvetica', 'normal');
-                const valorStr = String(valor || '-');
-                const maxLen = 50;
-                doc.text(valorStr.length > maxLen ? valorStr.substring(0, maxLen) + '...' : valorStr, x2, yPos + 1);
+            laboralGrid.forEach((item, index) => {
+                const x1 = margin + 4, x2 = margin + 50, yPos = y + (index * 7);
+                doc.setFontSize(8); doc.setTextColor(...colores.textLight); doc.setFont('helvetica', 'bold');
+                doc.text(item[0] + ':', x1, yPos + 1);
+                doc.setTextColor(...colores.text); doc.setFont('helvetica', 'normal');
+                const v = String(item[1] || '-');
+                doc.text(v.length > 50 ? v.substring(0, 50) + '...' : v, x2, yPos + 1);
             });
             y += (laboralGrid.length * 7) + 6;
         }
-        
-        // ===== CONTACTO =====
         if (Object.keys(contactos).length > 0) {
             if (y > 200) { doc.addPage(); y = 20; }
-            
             y = crearBurbujaTitulo('CONTACTO', y, colores.primary);
-            
             const contactoGrid = [
                 ['Celular 1', contactos['Celular 1'] || '-'],
                 ['Celular 2', contactos['Celular 2'] || '-'],
@@ -2730,224 +2390,105 @@ function exportarPDF() {
                 ['Fijo 2', contactos['Fijo 2'] || '-'],
                 ['Email', contactos['Email'] || '-']
             ];
-            
-            contactoGrid.forEach(function(item, index) {
-                const label = item[0];
-                const valor = item[1];
-                const x1 = margin + 4;
-                const x2 = margin + 50;
-                const yPos = y + (index * 7);
-                
-                doc.setFontSize(8);
-                doc.setTextColor(colores.textLight[0], colores.textLight[1], colores.textLight[2]);
-                doc.setFont('helvetica', 'bold');
-                doc.text(label + ':', x1, yPos + 1);
-                
-                doc.setTextColor(colores.text[0], colores.text[1], colores.text[2]);
-                doc.setFont('helvetica', 'normal');
-                const valorStr = String(valor || '-');
-                const maxLen = 35;
-                doc.text(valorStr.length > maxLen ? valorStr.substring(0, maxLen) + '...' : valorStr, x2, yPos + 1);
+            contactoGrid.forEach((item, index) => {
+                const x1 = margin + 4, x2 = margin + 50, yPos = y + (index * 7);
+                doc.setFontSize(8); doc.setTextColor(...colores.textLight); doc.setFont('helvetica', 'bold');
+                doc.text(item[0] + ':', x1, yPos + 1);
+                doc.setTextColor(...colores.text); doc.setFont('helvetica', 'normal');
+                const v = String(item[1] || '-');
+                doc.text(v.length > 35 ? v.substring(0, 35) + '...' : v, x2, yPos + 1);
             });
             y += (contactoGrid.length * 7) + 6;
         }
-        
-        // ===== MOROSIDAD =====
         if (morosidadData && deudas.length > 0) {
             if (y > 180) { doc.addPage(); y = 20; }
-            
             const porcentajeNum = parseInt(morosidadData.porcentaje) || 0;
-            const colorSeccion = porcentajeNum < 30 ? colores.success : 
-                                 porcentajeNum < 60 ? colores.warning : colores.danger;
-            
+            const colorSeccion = porcentajeNum < 30 ? colores.success : porcentajeNum < 60 ? colores.warning : colores.danger;
             y = crearBurbujaTitulo('NIVEL DE MOROSIDAD', y, colorSeccion);
-            
             const cardY = y;
-            doc.setFillColor(colores.bgCard[0], colores.bgCard[1], colores.bgCard[2]);
-            doc.setDrawColor(colores.border[0], colores.border[1], colores.border[2]);
-            doc.setLineWidth(0.3);
+            doc.setFillColor(...colores.bgCard); doc.setDrawColor(...colores.border); doc.setLineWidth(0.3);
             doc.roundedRect(margin, cardY, pageWidth - (margin * 2), 32, 4, 4, 'FD');
-            
             const barWidth = pageWidth - (margin * 2) - 30;
-            const barX = margin + 12;
-            const barY = cardY + 6;
-            const barHeight = 6;
-            
-            doc.setFillColor(229, 231, 235);
-            doc.roundedRect(barX, barY, barWidth, barHeight, 3, 3, 'F');
-            
-            const colorBarra = porcentajeNum < 30 ? '#22c55e' : 
-                              porcentajeNum < 60 ? '#f59e0b' : '#ef4444';
+            const barX = margin + 12, barY = cardY + 6, barHeight = 6;
+            doc.setFillColor(229, 231, 235); doc.roundedRect(barX, barY, barWidth, barHeight, 3, 3, 'F');
+            const colorBarra = porcentajeNum < 30 ? '#22c55e' : porcentajeNum < 60 ? '#f59e0b' : '#ef4444';
             doc.setFillColor(colorBarra);
             const fillWidth = (barWidth * Math.min(porcentajeNum, 100)) / 100;
-            if (fillWidth > 0) {
-                doc.roundedRect(barX, barY, fillWidth, barHeight, 3, 3, 'F');
-            }
-            
-            doc.setTextColor(colores.text[0], colores.text[1], colores.text[2]);
-            doc.setFontSize(10);
-            doc.setFont('helvetica', 'bold');
+            if (fillWidth > 0) doc.roundedRect(barX, barY, fillWidth, barHeight, 3, 3, 'F');
+            doc.setTextColor(...colores.text); doc.setFontSize(10); doc.setFont('helvetica', 'bold');
             doc.text(porcentajeNum + '%', barX + barWidth + 6, barY + 5);
-            
             const stats = [
                 { label: 'Normales', valor: morosidadData.normales || '0', color: '#22c55e' },
                 { label: 'En riesgo', valor: morosidadData.riesgo || '0', color: '#f59e0b' },
                 { label: 'Irrecuperables', valor: morosidadData.irrecuperables || '0', color: '#ef4444' }
             ];
-            
             const statWidth = (pageWidth - (margin * 2) - 24) / 3;
-            stats.forEach(function(stat, index) {
+            stats.forEach((stat, index) => {
                 const x = margin + 10 + (index * (statWidth + 4));
                 const yPos = barY + 14;
-                
-                doc.setTextColor(colores.textLight[0], colores.textLight[1], colores.textLight[2]);
-                doc.setFontSize(7);
-                doc.setFont('helvetica', 'normal');
+                doc.setTextColor(...colores.textLight); doc.setFontSize(7); doc.setFont('helvetica', 'normal');
                 doc.text(stat.label, x, yPos + 1);
-                
-                doc.setTextColor(stat.color);
-                doc.setFontSize(10);
-                doc.setFont('helvetica', 'bold');
+                doc.setTextColor(stat.color); doc.setFontSize(10); doc.setFont('helvetica', 'bold');
                 doc.text(stat.valor, x + 30, yPos + 1);
             });
-            
             y = cardY + 34;
-            
             if (y > 200) { doc.addPage(); y = 20; }
-            
-            doc.setFillColor(255, 251, 235);
-            doc.setDrawColor(251, 191, 36);
-            doc.setLineWidth(0.3);
+            doc.setFillColor(255, 251, 235); doc.setDrawColor(251, 191, 36); doc.setLineWidth(0.3);
             doc.roundedRect(margin, y, pageWidth - (margin * 2), 11, 4, 4, 'FD');
-            
-            doc.setTextColor(colores.textLight[0], colores.textLight[1], colores.textLight[2]);
-            doc.setFontSize(9);
-            doc.setFont('helvetica', 'normal');
+            doc.setTextColor(...colores.textLight); doc.setFontSize(9); doc.setFont('helvetica', 'normal');
             doc.text('Monto total de deudas:', margin + 10, y + 7);
-            
-            doc.setTextColor(colores.accent[0], colores.accent[1], colores.accent[2]);
-            doc.setFontSize(12);
-            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(...colores.accent); doc.setFontSize(12); doc.setFont('helvetica', 'bold');
             doc.text(morosidadData.montoTotal || '$0', pageWidth - margin - 45, y + 7);
-            
             y += 15;
-            
             if (deudas.length > 0) {
                 if (y > 200) { doc.addPage(); y = 20; }
-                
                 y = crearBurbujaTitulo('DETALLE DE DEUDAS', y, [6, 95, 70]);
-                
-                doc.setTextColor(colores.textLight[0], colores.textLight[1], colores.textLight[2]);
-                doc.setFontSize(8);
-                doc.setFont('helvetica', 'normal');
+                doc.setTextColor(...colores.textLight); doc.setFontSize(8); doc.setFont('helvetica', 'normal');
                 doc.text('Total: ' + deudas.length + ' registros', margin + 6, y + 2);
                 y += 6;
-                
                 const tableHeaders = ['Entidad', 'Estado', 'Periodo', 'Monto'];
-                const colWidths = [(pageWidth - (margin * 2) - 12) * 0.35, 
-                                  (pageWidth - (margin * 2) - 12) * 0.22, 
-                                  (pageWidth - (margin * 2) - 12) * 0.2, 
-                                  (pageWidth - (margin * 2) - 12) * 0.23];
+                const colWidths = [(pageWidth - (margin * 2) - 12) * 0.35, (pageWidth - (margin * 2) - 12) * 0.22, (pageWidth - (margin * 2) - 12) * 0.2, (pageWidth - (margin * 2) - 12) * 0.23];
                 let tableY = y;
-                
-                doc.setFillColor(colores.primary[0], colores.primary[1], colores.primary[2]);
-                doc.roundedRect(margin, tableY - 2, pageWidth - (margin * 2), 6, 2, 2, 'F');
+                doc.setFillColor(...colores.primary); doc.roundedRect(margin, tableY - 2, pageWidth - (margin * 2), 6, 2, 2, 'F');
                 let xPos = margin + 4;
-                doc.setTextColor(colores.white[0], colores.white[1], colores.white[2]);
-                doc.setFontSize(7);
-                doc.setFont('helvetica', 'bold');
-                tableHeaders.forEach(function(header, i) {
-                    doc.text(header, xPos, tableY + 3);
-                    xPos += colWidths[i];
-                });
+                doc.setTextColor(...colores.white); doc.setFontSize(7); doc.setFont('helvetica', 'bold');
+                tableHeaders.forEach((header, i) => { doc.text(header, xPos, tableY + 3); xPos += colWidths[i]; });
                 tableY += 7;
-                
-                deudas.forEach(function(deuda, index) {
+                deudas.forEach((deuda, index) => {
                     if (tableY > 260) {
-                        doc.addPage();
-                        tableY = 20;
-                        doc.setFillColor(colores.primary[0], colores.primary[1], colores.primary[2]);
-                        doc.roundedRect(margin, tableY - 2, pageWidth - (margin * 2), 6, 2, 2, 'F');
-                        xPos = margin + 4;
-                        doc.setTextColor(colores.white[0], colores.white[1], colores.white[2]);
-                        doc.setFontSize(7);
-                        doc.setFont('helvetica', 'bold');
-                        tableHeaders.forEach(function(header, i) {
-                            doc.text(header, xPos, tableY + 3);
-                            xPos += colWidths[i];
-                        });
+                        doc.addPage(); tableY = 20;
+                        doc.setFillColor(...colores.primary); doc.roundedRect(margin, tableY - 2, pageWidth - (margin * 2), 6, 2, 2, 'F');
+                        xPos = margin + 4; doc.setTextColor(...colores.white); doc.setFontSize(7); doc.setFont('helvetica', 'bold');
+                        tableHeaders.forEach((header, i) => { doc.text(header, xPos, tableY + 3); xPos += colWidths[i]; });
                         tableY += 7;
                     }
-                    
                     const colorFila = index % 2 === 0 ? [255, 255, 255] : [248, 247, 255];
-                    doc.setFillColor(colorFila[0], colorFila[1], colorFila[2]);
-                    doc.roundedRect(margin, tableY - 2, pageWidth - (margin * 2), 5, 2, 2, 'F');
-                    
-                    xPos = margin + 4;
-                    doc.setTextColor(colores.text[0], colores.text[1], colores.text[2]);
-                    doc.setFontSize(6.5);
-                    doc.setFont('helvetica', 'normal');
-                    
+                    doc.setFillColor(...colorFila); doc.roundedRect(margin, tableY - 2, pageWidth - (margin * 2), 5, 2, 2, 'F');
+                    xPos = margin + 4; doc.setTextColor(...colores.text); doc.setFontSize(6.5); doc.setFont('helvetica', 'normal');
                     const entidad = deuda.entidad.length > 22 ? deuda.entidad.substring(0, 19) + '...' : deuda.entidad;
-                    doc.text(entidad, xPos, tableY + 3);
-                    xPos += colWidths[0];
-                    
-                    const estadoColor = deuda.estado.includes('Irrecuperable') ? '#ef4444' : 
-                                       deuda.estado.includes('riesgo') ? '#f59e0b' : '#22c55e';
-                    doc.setTextColor(estadoColor);
-                    doc.text(deuda.estado, xPos, tableY + 3);
-                    xPos += colWidths[1];
-                    
-                    doc.setTextColor(colores.text[0], colores.text[1], colores.text[2]);
-                    doc.text(deuda.periodo, xPos, tableY + 3);
-                    xPos += colWidths[2];
-                    
-                    doc.setTextColor(colores.accent[0], colores.accent[1], colores.accent[2]);
-                    doc.setFont('helvetica', 'bold');
-                    doc.text(deuda.monto, xPos, tableY + 3);
-                    doc.setFont('helvetica', 'normal');
-                    
+                    doc.text(entidad, xPos, tableY + 3); xPos += colWidths[0];
+                    const estadoColor = deuda.estado.includes('Irrecuperable') ? '#ef4444' : deuda.estado.includes('riesgo') ? '#f59e0b' : '#22c55e';
+                    doc.setTextColor(estadoColor); doc.text(deuda.estado, xPos, tableY + 3); xPos += colWidths[1];
+                    doc.setTextColor(...colores.text); doc.text(deuda.periodo, xPos, tableY + 3); xPos += colWidths[2];
+                    doc.setTextColor(...colores.accent); doc.setFont('helvetica', 'bold'); doc.text(deuda.monto, xPos, tableY + 3); doc.setFont('helvetica', 'normal');
                     tableY += 5;
                 });
                 y = tableY + 6;
             }
         }
-        
-        // ===== FOOTER =====
-        if (y > 260) {
-            doc.addPage();
-            y = 20;
-        }
-        
-        doc.setDrawColor(colores.primary[0], colores.primary[1], colores.primary[2]);
-        doc.setLineWidth(0.5);
-        doc.line(margin, y, pageWidth - margin, y);
-        y += 4;
-        
-        doc.setFillColor(colores.pink[0], colores.pink[1], colores.pink[2]);
-        doc.roundedRect(margin, y, 12, 3, 2, 2, 'F');
-        
-        doc.setTextColor(colores.textLight[0], colores.textLight[1], colores.textLight[2]);
-        doc.setFontSize(7);
-        doc.setFont('helvetica', 'normal');
-        doc.text('Informe generado por asistAI v2.0  |  ' + 
-                fechaStr + ' ' + horaStr + '  |  ' +
-                'Confidencial - Uso interno', margin + 16, y + 2.5);
-        
-        const nombreArchivo = 'asistAI_informe_' + dni + '_' + 
-            fecha.getFullYear() + '-' + String(fecha.getMonth()+1).padStart(2,'0') + '-' + 
-            String(fecha.getDate()).padStart(2,'0') + '.pdf';
+        if (y > 260) { doc.addPage(); y = 20; }
+        doc.setDrawColor(...colores.primary); doc.setLineWidth(0.5);
+        doc.line(margin, y, pageWidth - margin, y); y += 4;
+        doc.setFillColor(...colores.pink); doc.roundedRect(margin, y, 12, 3, 2, 2, 'F');
+        doc.setTextColor(...colores.textLight); doc.setFontSize(7); doc.setFont('helvetica', 'normal');
+        doc.text('Informe generado por asistAI v2.0  |  ' + fechaStr + ' ' + horaStr + '  |  Confidencial - Uso interno', margin + 16, y + 2.5);
+        const nombreArchivo = 'asistAI_informe_' + dni + '_' + fecha.getFullYear() + '-' + String(fecha.getMonth()+1).padStart(2,'0') + '-' + String(fecha.getDate()).padStart(2,'0') + '.pdf';
         doc.save(nombreArchivo);
-        
         btnExportar.disabled = false;
         btnExportar.textContent = '📄 EXPORTAR PDF';
         btnExportar.style.background = '#22c55e';
         btnExportar.textContent = '✅ PDF EXPORTADO';
-        setTimeout(function() {
-            btnExportar.style.background = '#FF0969';
-            btnExportar.textContent = '📄 EXPORTAR PDF';
-        }, 3000);
-        
+        setTimeout(() => { btnExportar.style.background = '#FF0969'; btnExportar.textContent = '📄 EXPORTAR PDF'; }, 3000);
     } catch (e) {
         console.error('Error al generar PDF:', e);
         alert('❌ Error al generar el PDF: ' + e.message);
